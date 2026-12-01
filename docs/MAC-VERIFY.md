@@ -1,9 +1,11 @@
-# MAC-VERIFY — the 14 pending Mac verification slices
+# MAC-VERIFY — the 15 pending Mac verification slices
 
 S45 retro logged "10-slice Mac verify debt"; the board has since absorbed
-four more pending slices (S49, S50 — DONE with Mac-verify recipes in the
+five more pending slices (S49, S50 — DONE with Mac-verify recipes in the
 November ledger — plus the S2 `llmtuner app` recipe this S63 checkpoint adds,
-and the S62 `serve` lane). Every slice below is marked **DONE (Mac verify
+the S62 `serve` lane, and the S73 docs-v3 walkthrough — run DEMO v3
+Scripts A–C verbatim on the Mac and file any doc/behavior divergence).
+Every slice below is marked **DONE (Mac verify
 pending)** (or `CODED — AWAIT MAC VERIFY`) in the ledger — code shipped and
 VPS-verified, but the Apple-Silicon half has never been run. This doc turns
 each pending recipe into an exact checklist. Tick the date column (or reply
@@ -30,6 +32,7 @@ where possible; `git log --grep <slice>` for full context.
 | 12 | S49 — companion pairing | Bridge-page token → `llmtuner companion --pair` redeem → online badge → revoke kills it | S49 (`docs/COMMIT-TRAIN-NOVEMBER.md` row) | ☐ |
 | 13 | S50 — Mac train handoff | "Train on this Mac" → WS job → loss stream back → kill/revoke failure paths | S50 (row) | ☐ |
 | 14 | S62 — `llmtuner serve` | Modelfile gen + offline smoke → real `ollama create` + `ollama list` confirm | S62 (row) | ☐ |
+| 15 | S73 — docs v3 walkthrough | DEMO v3 Scripts A–C verbatim (seed, ratings, serve confirm, bridge handoff, palette) — doc claims must match the running app | S73 (row) | ☐ |
 
 Also carry over from S45 (`2697a48`): `git tag --list 'v0.1*'` shows v0.1.0 +
 v0.1.1, and `v0.1.1` resolves to the month-close commit. Fold into #4 below.
@@ -256,10 +259,48 @@ Expect `🏗️ Creating ft-… (QUANTIZE Q4_K_M rides the Modelfile)...` then
 tag + create_command (owner-only, even for public rows; a stranger's token
 must 404). Findings feed the S70 checkpoint.
 
+## 15. S73 — docs v3 walkthrough (`docs/COMMIT-TRAIN-NOVEMBER.md` S73 row)
+
+This is a docs slice: the recipe proves QUICKSTART/DEMO v3 describe the
+*running* app. Pull current `main` on the Mac, then run
+`docs/DEMO.md` **Scripts A → C verbatim** and file every divergence as a
+doc bug (the commands, button labels, and expected outputs are assertions):
+
+1. **Script A on the Mac** (`git pull --ff-only`, `llmtuner up`):
+   - Signup/local first run → **Datasets must already list the 10-pair
+     starter demo with the `demo` badge** (S71 seed) and Welcome must show
+     the "Run the starter demo" CTA with the 10–20 / 200–400 ladder.
+   - Train 10–20 iters → loss card has axis labels + hover tooltips
+     (`iter N · loss 0.0000`, S51); starting a **second run while one is
+     active must be refused** with the blocking run named (S59).
+   - `PYTHONPATH=cli python3 -m llmtuner serve --latest --create` →
+     `✅` + tag confirmed against real `ollama list` (S70 parse; a false
+     "not in `ollama list`" after a successful create = S62 regression).
+   - Compare → 👍/👎 a reply, **reload the page**: thumbs + session
+     leaderboard persist (S58); a dead column keeps its ⚠ row after
+     reload (S75).
+   - **⌘K** → type `receipt` → datasets/pairs sections with highlighted
+     snippets (S67/S68). On the VPS URL this currently 404s until the
+     S74 router-mount fix — that half is expected-fail until then.
+2. **Script C** (needs the VPS up + #12/#13 recipes' grant): pair
+   `air-m1` with `status`+`train`, run "Train on this Mac" from the
+   hosted shell, watch loss stream into the web job card, kill/revoke
+   halves as written. The doc's claim that **no dataset pre-sync is
+   needed** (pairs ride the job, written locally as `bridge` source) is
+   part of what you're verifying.
+3. Re-shoot the new authenticated shots listed in `docs/SCREENSHOTS.md`
+   (pairing sheet, Mac-job card, Settings, palette after the S74 fix) if
+   the walkthrough passed — 1440×900, `Cmd+Shift+4` + `Space`.
+Expect: zero divergence between doc and app. Any step that reads wrong →
+note it in the ledger row and the lane fixes the doc (doc bug) or the
+code (product bug, file an issue). Findings → #16 chain + S74 close-out.
+
 ---
 
 Order to run them: 1 → 2 → 3 is one sitting on the repo checkout; 11 fits
-the same sitting (needs only `llmtuner up`); 4 is the big E2E; 5 is best on
+the same sitting (needs only `llmtuner up`); 4 is the big E2E; 15 rides 4
+(it IS Scripts A–C run from the v3 docs, so do it after 12 → 13 → 14 and
+the palette half after S74); 5 is best on
 a clean machine or disposable user; 6–8 build on each other (installed
 runtime → companion → bridge → artifacts) and 12 → 13 chain straight off 6–8
 (same grant, then train); 14 rides any completed S50-era run's fused dir +

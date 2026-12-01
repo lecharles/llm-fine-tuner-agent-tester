@@ -8,9 +8,21 @@ but is superseded by the shots below as they get captured.
 
 | File | Page | Captured | Source | Fresh? |
 |------|------|----------|--------|--------|
-| `docs/screenshots/00-login.png` | Sign in, VPS :8090 | 2026-10-29 (S39 re-shoot) | headless chromium, 1440×900 | ✅ fresh |
-| `docs/screenshots/01-signup.png` | Sign up, VPS :8090 | 2026-10-29 (S39 re-shoot) | headless chromium, 1440×900 | ✅ fresh |
+| `docs/screenshots/00-login.png` | Sign in, VPS :8090 | 2026-11-30 (S73 post-restart re-shoot; byte-identical to the S39 10-29 pass — zero public-page drift) | headless chromium, 1440×900 | ✅ fresh |
+| `docs/screenshots/01-signup.png` | Sign up, VPS :8090 | 2026-11-30 (S73 post-restart re-shoot; byte-identical to the S39 pass) | headless chromium, 1440×900 | ✅ fresh |
 | `screenshots/1..6-llm-tuner.png` | Sept-14 demo storyboard | 2026-09-14 | manual | ⚠️ stale — pre-dates `/welcome` (S4), live loss curve (S11), CSV/JSONL import (S12), compare model pickers + Ollama column (S13) |
+
+> **S73 pass (docs v3 refresh):** the :8090 process was found 15 days stale
+> (started 11-15, HEAD 11-28+), restarted from current `main` per the S55
+> runbook (stop → check → UP; CSP headers verified live), then both public
+> pages re-shot. Byte-identical PNGs confirm login/signup haven't drifted
+> since the S39 brand pass. Two notes from this pass: (1) authenticated
+> shots 02–11 now have new subjects worth capturing on the Mac — the Bridge
+> pairing sheet (S49), the "Train on this Mac" job card with streamed loss
+> (S50/S51), Settings (S64), and the ⌘K palette (S68) — add them to the
+> Mac re-shoot list below; (2) the re-shoot surfaced the `/api/search`
+> wiring gap (S67 imported the router but never mounted it) — see the S73
+> ledger row; the palette screenshots should be taken after S74's mount fix.
 
 > S39 (10-25, brand pass) re-shot the two VPS-public pages against the current
 > build (shared `EmptyState` cards, unified icon system). The data-dependent

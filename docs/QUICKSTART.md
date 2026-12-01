@@ -2,6 +2,12 @@
 
 This guide walks you through installing llmtuner and fine-tuning your first model. No coding required.
 
+**v3 (S73, post-bridge refresh):** everything that shipped through the
+companion bridge (S25/S49/S50), the starter demo seed (S71), dataset export
+(S61), `llmtuner serve` (S62), Settings (S64) and search (S67/S68) is now
+covered. New here? Do Steps 1–4 (~5 minutes, your account ships with demo
+data) and you'll have a trained model the same day.
+
 ## What you'll need
 
 - A Mac with Apple Silicon (M1, M2, M3, M4)
@@ -59,7 +65,7 @@ This will:
 - Start the app on http://localhost:8000
 - Open your browser automatically
 
-You should see the llmtuner login screen.
+You should see the llmtuner welcome screen.
 
 **If the browser doesn't open automatically:**
 - Open your browser manually and go to http://localhost:8000
@@ -84,32 +90,28 @@ honors `--window-size`/`--window-position` when it launches fresh — add
 
 Since you're running locally, the app is in "local mode" — no signup needed. You're automatically logged in as the local user.
 
-**If you see a login screen:**
+**On the hosted instance** (e.g. the team VPS), open `/welcome` and sign up —
+your new account is yours alone: nothing you create is visible to anyone else
+unless you explicitly share it (see "What's next").
+
+**If you see a login screen locally:**
 - This means local mode isn't active. Run `llmtuner up` again, or check that `LOCAL_MODE=true` is set in your environment.
 
-## Step 4: Create a dataset
+## Step 4: Your starter demo (new in v3)
 
-A dataset is a collection of question-answer pairs that teach the model what you want it to learn.
+You don't need any data to try your first run. **Every new account ships
+with a 10-pair starter demo** — a refund-policy Q&A dataset ("**Starter
+demo: refunds**", `Seed` badge) auto-seeded at signup (S71). Find it under
+**Datasets**.
 
-1. Click **"Datasets"** in the sidebar
-2. Click **"New Dataset"**
-3. Fill in:
-   - **Name**: something descriptive, like "Geography Expert" or "Customer Support Bot"
-   - **Description**: what this dataset is for
-   - **Source**: choose "Manual" for now
-4. Click **"Create"**
+Deleted it, or joined before the seed shipped? The **Datasets** empty state
+carries a **"Load starter demo"** button (S71 re-seed endpoint).
 
-## Step 5: Add question-answer pairs
-
-Now you'll teach the model by giving it examples.
-
-1. Click on your dataset to open it
-2. Click **"Add QA Pair"**
-3. Fill in:
-   - **Question**: e.g. "What is the capital of France?"
-   - **Answer**: e.g. "The capital of France is Paris."
-4. Click **"Save"**
-5. Repeat for 10-20 pairs to start
+Ready to make it yours instead: **Datasets → New Dataset → "Generate from
+Prompt"** — describe your use case in plain English ("A geography expert
+that answers questions about world capitals") and the app writes the pairs.
+Or add pairs by hand ("Add QA Pair"), or **Import from file** (CSV/JSONL
+with a `question,answer` header).
 
 **Tips for good QA pairs:**
 - Be specific and clear
@@ -117,68 +119,135 @@ Now you'll teach the model by giving it examples.
 - Include edge cases if relevant
 - Aim for at least 20-50 pairs for a useful model
 
-**Want to generate pairs automatically?**
-- Click **"Generate from Prompt"**
-- Describe your use case in plain English, e.g. "A geography expert that answers questions about world capitals and landmarks"
-- The app will generate pairs for you
-- Review and edit them as needed
-
-## Step 6: Train your model
+## Step 5: Train your model
 
 Now the magic happens.
 
-1. Click **"Train"** in the sidebar
-2. Select your dataset
+1. Click **Train** in the sidebar
+2. Select your dataset (the starter demo works for a first run)
 3. Choose a base model:
    - **Llama 3.2 1B**: faster, uses less memory, good for testing
    - **Llama 3.2 3B**: better quality, needs more memory
-4. Set the number of training iterations:
+4. Set the number of training iterations (the presets and hint bubbles carry
+   the same guidance):
    - **10-20**: plumbing smoke test only (proves the pipeline, no real quality)
    - **200-400**: recommended for a usable model
    - **500+**: deep training, only after 200-400 gives good results
-5. Click **"Start Training"**
+5. Click **Start training**
 
-The training will run in the background. You'll see a progress indicator.
+The training runs in the background and the run card grows a **live loss
+curve** — axis-labeled, with per-point hover tooltips (`iter N · loss …`) —
+one point per poll tick (S11/S51). If a run dies, the card shows a red error
+box with the reason and log tail, never a silent stall (H3).
+
+**One run at a time per user.** A second start while a run is active gets a
+polite refusal naming the run in progress, and queued runs report their
+position in line on the status payload (S59).
+
+**Can I keep working while it trains?**
+Yes. The training runs in the background. You can browse the app, add more data, or just wait.
 
 **How long does it take?**
 - 1B model, 50 iterations: ~2-5 minutes
 - 3B model, 500 iterations: ~30-60 minutes
 - Depends on your Mac and dataset size
 
-**Can I keep working while it trains?**
-Yes. The training runs in the background. You can browse the app, add more data, or just wait.
+## Step 6: Train from the web on your Mac (the bridge)
+
+The hosted web shell can use your Mac's GPU — but **only** through an
+explicit, scoped, revocable grant (Phase 6, ADR-001). Nothing on the server
+can touch your machine until you say so.
+
+1. **Grant** — open the hosted site, click **Bridge** in the sidebar:
+   name your device (e.g. `air-m1`), tick the allowed scopes (`status`,
+   `train`, …), press **Grant bridge access**. A one-time pairing token
+   (`br1-…`) appears — it is shown exactly once.
+2. **Pair, on the Mac** — in the llmtuner checkout (or `~/.llmtuner`):
+
+   ```bash
+   llmtuner companion --pair --hub https://<host>
+   ```
+
+   Paste the token when asked (it's never echoed and never lands in your
+   shell history). Expect `✅ Paired "air-m1"`. Then keep the line open:
+
+   ```bash
+   llmtuner companion
+   ```
+
+   The Bridge page flips to an **online** badge within one heartbeat (~15 s).
+3. **Hand off a training** — on the hosted Train page, once your Mac is
+   online with the `train` scope, a **Train on this Mac** button appears
+   under Start training. The job queues, then runs **on the Mac** via MLX,
+   and the loss points stream back into a live job card on the web — the
+   same curve you'd see locally. No syncing needed beforehand: the
+   dataset's pairs ride inside the job and the companion writes them into
+   the Mac's local database as a `bridge`-source dataset (S50).
+4. **Revoke** — one click kills the live connection on the spot, fails any
+   queued jobs, and burns the token. Re-pairing requires a fresh grant.
+
+Bytes stay on the Mac: the hosted side keeps your account, datasets, run
+history, and *metadata pointers* to device artifacts — never the weights
+themselves (S26). That's why serving a trained model happens on the Mac
+(Step 8).
 
 ## Step 7: Test your model
 
-Once training is complete, you can compare your fine-tuned model against others.
+Once training is complete, compare your fine-tuned model against others.
 
-1. Click **"Compare"** in the sidebar
-All four columns answer in under 150 words, so comparisons stay fair and readable.
-
+1. Click **Compare** in the sidebar
 2. Your fine-tuned model is already selected
 3. Choose comparison models:
    - The base model (untuned)
-   - An OpenAI model (e.g. GPT-4)
+   - An OpenAI model (e.g. GPT-4o)
    - An Anthropic model (e.g. Claude)
+   - An Ollama column (any locally served model) — if Ollama is up
 4. Type a question in the chat box
-5. See how all four models respond side-by-side
+5. See how the columns respond side-by-side
+
+All columns answer in ≤150 words, so comparisons stay fair and readable
+(H4). Rate every reply with **👍/👎** — ratings persist across reloads and a
+**session leaderboard** ranks the columns (S58). A column that fails shows
+its reason in-column and survives a refresh (S75).
 
 **What to look for:**
 - Does your fine-tuned model answer in the style you taught it?
 - Is it more accurate on your specific topic than the base model?
 - How does it compare to the big hosted models?
 
-## Step 8: Export your model (optional)
+## Step 8: Export and serve (optional)
 
-Want to use your model outside llmtuner?
+**Export a dataset** — open a dataset → Export card → **JSONL** (the app's
+own import format, round-trips cleanly) or **ShareGPT** (`conversations`
+shape for LLaMA-Factory/axolotl-style tooling) (S61).
 
-1. Click **"Models"** in the sidebar
-2. Find your fine-tuned model
-3. Click **"Export"**
-4. Choose GGUF format (works with Ollama, llama.cpp, etc.)
-5. Save the file
+**Serve the model on your Mac via Ollama** — after exporting GGUF:
 
-You can now load this GGUF file in other tools that support the format.
+```bash
+llmtuner serve --latest                 # writes a Modelfile beside the GGUF
+llmtuner serve --latest --create        # + ollama create + confirms the tag
+```
+
+Then chat with it like any Ollama model (`ollama run ft-…`). `--name`,
+`--quantize` and `--out` are there when you want them; the run card's
+Models entry carries the same export/serving trail (S62/S70).
+
+## Finding things
+
+Typing is optional: **⌘K (or Ctrl+K)** anywhere opens the command palette —
+jump to any page, or search across your datasets and every Q&A pair you can
+see (server-side full-text, stemming included: "training" finds "train";
+public-of-others is searched too, private rows of others never are)
+(S67/S68). The Datasets page has the same search inline with highlighted
+snippets.
+
+## Account & Settings
+
+**Settings** (sidebar) holds your display name, password change, a truthful
+session readout (how *this* request authenticated and when its token
+expires), and your bridge grants with one-click revoke (S64). Hint bubbles
+throughout the app (the little `?` icons — Welcome, Library, History,
+Settings) explain the non-obvious parts in plain words (S65).
 
 ## Troubleshooting
 
@@ -202,16 +271,28 @@ You can now load this GGUF file in other tools that support the format.
 - Check the browser console for errors (F12 → Console)
 - Try a different browser
 
+**The Mac won't pair / "Train on this Mac" never appears**
+- The companion must be running (`llmtuner companion`) and the grant must
+  include the `train` scope — check the Bridge page badge first.
+- Token lost? Revokes are cheap: revoke the grant, mint a fresh one.
+- Companion rejected at paste time → the grant was revoked or expired;
+  there is no silent retry loop (that's by design, S49).
+
 **Need help?**
 - Open an issue on GitHub: https://github.com/lecharles/llm-fine-tuner-agent-tester/issues
 - Include the output of `llmtuner doctor` and any error messages
 
 ## What's next?
 
-- **More datasets**: create datasets for different use cases
-- **Better training**: experiment with more iterations, larger models
-- **Advanced mode**: (coming soon) expose hyperparameters like learning rate, batch size
-- **Share your models**: (coming soon) make datasets and models public
+- **More datasets**: create datasets for different use cases; dedupe and
+  merge overlapping ones from the dataset page (S56)
+- **Better training**: experiment with more iterations, larger models, the
+  Advanced panel (LoRA rank and friends, S34)
+- **Share your work**: set a dataset or model **public** and it appears in
+  the **Library** with an owner profile line — read-only for everyone else
+  (S31/S53)
+- **Keep the loop local**: bridge (Step 6) means the web shell and the
+  silicon can live on different machines, on your terms
 
 ## Uninstalling
 
