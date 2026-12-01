@@ -131,7 +131,13 @@ tick landing mid-restart is a no-op, never a double-launch.
    #              router failed to import and the app half-booted)
    curl -s --max-time 5 http://localhost:8090/openapi.json \
      | backend/.venv-smoke/bin/python -c "import json,sys; print(json.load(sys.stdin)['info']['version'])"
-   # expect: 0.1.1
+   # expect: 0.2.0  (v0.2.0-rc surface since the S74 close; was 0.1.1 before)
+   ```
+
+   ```bash
+   curl -s --max-time 5 -o /dev/null -w '%{http_code}\n' 'http://localhost:8090/api/search?q=test'
+   # expect: 401  (S67 search router live + guarded — a 404 means an
+   #              include_router went missing again, the exact S73 drift)
    ```
 
    ```bash

@@ -22,7 +22,8 @@ but is superseded by the shots below as they get captured.
 > (S50/S51), Settings (S64), and the ⌘K palette (S68) — add them to the
 > Mac re-shoot list below; (2) the re-shoot surfaced the `/api/search`
 > wiring gap (S67 imported the router but never mounted it) — see the S73
-> ledger row; the palette screenshots should be taken after S74's mount fix.
+> ledger row; the mount fix shipped in S74 and :8090 was restarted at close,
+> so the palette subjects are shootable in the Mac session.
 
 > S39 (10-25, brand pass) re-shot the two VPS-public pages against the current
 > build (shared `EmptyState` cards, unified icon system). The data-dependent

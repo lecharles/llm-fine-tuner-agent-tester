@@ -1,10 +1,12 @@
-# MAC-VERIFY — the 15 pending Mac verification slices
+# MAC-VERIFY — the 16 pending Mac verification slices
 
 S45 retro logged "10-slice Mac verify debt"; the board has since absorbed
 five more pending slices (S49, S50 — DONE with Mac-verify recipes in the
 November ledger — plus the S2 `llmtuner app` recipe this S63 checkpoint adds,
 the S62 `serve` lane, and the S73 docs-v3 walkthrough — run DEMO v3
-Scripts A–C verbatim on the Mac and file any doc/behavior divergence).
+Scripts A–C verbatim on the Mac and file any doc/behavior divergence),
+and row 16 was added at the S74 month close (v0.2.0-rc surfaces check —
+rides the same Mac session, ~2 minutes).
 Every slice below is marked **DONE (Mac verify
 pending)** (or `CODED — AWAIT MAC VERIFY`) in the ledger — code shipped and
 VPS-verified, but the Apple-Silicon half has never been run. This doc turns
@@ -33,6 +35,7 @@ where possible; `git log --grep <slice>` for full context.
 | 13 | S50 — Mac train handoff | "Train on this Mac" → WS job → loss stream back → kill/revoke failure paths | S50 (row) | ☐ |
 | 14 | S62 — `llmtuner serve` | Modelfile gen + offline smoke → real `ollama create` + `ollama list` confirm | S62 (row) | ☐ |
 | 15 | S73 — docs v3 walkthrough | DEMO v3 Scripts A–C verbatim (seed, ratings, serve confirm, bridge handoff, palette) — doc claims must match the running app | S73 (row) | ☐ |
+| 16 | S74 — v0.2.0-rc surfaces | version lockstep on the Mac install + `llmtuner --version` + search live on the VPS half of Script C (palette must now return results, not 404) | S74 (row) | ☐ |
 
 Also carry over from S45 (`2697a48`): `git tag --list 'v0.1*'` shows v0.1.0 +
 v0.1.1, and `v0.1.1` resolves to the month-close commit. Fold into #4 below.
@@ -280,8 +283,9 @@ doc bug (the commands, button labels, and expected outputs are assertions):
      leaderboard persist (S58); a dead column keeps its ⚠ row after
      reload (S75).
    - **⌘K** → type `receipt` → datasets/pairs sections with highlighted
-     snippets (S67/S68). On the VPS URL this currently 404s until the
-     S74 router-mount fix — that half is expected-fail until then.
+     snippets (S67/S68). The router-mount bug S73 caught was fixed in S74
+     and the VPS restarted at close — on the VPS URL the palette must now
+     return results (a 404-empty result here is a REGRESSION, re-file).
 2. **Script C** (needs the VPS up + #12/#13 recipes' grant): pair
    `air-m1` with `status`+`train`, run "Train on this Mac" from the
    hosted shell, watch loss stream into the web job card, kill/revoke
@@ -289,18 +293,50 @@ doc bug (the commands, button labels, and expected outputs are assertions):
    needed** (pairs ride the job, written locally as `bridge` source) is
    part of what you're verifying.
 3. Re-shoot the new authenticated shots listed in `docs/SCREENSHOTS.md`
-   (pairing sheet, Mac-job card, Settings, palette after the S74 fix) if
+   (pairing sheet, Mac-job card, Settings, palette — mount fix shipped
+   S74, so the palette subjects are shootable) if
    the walkthrough passed — 1440×900, `Cmd+Shift+4` + `Space`.
 Expect: zero divergence between doc and app. Any step that reads wrong →
 note it in the ledger row and the lane fixes the doc (doc bug) or the
 code (product bug, file an issue). Findings → #16 chain + S74 close-out.
 
+## 16. S74 — v0.2.0-rc surfaces (`docs/RELEASE-v0.2.0-rc.md`, ledger S74 row)
+
+Rides #15's session — this is the release-side tick, ~2 minutes.
+
+1. In the Mac checkout after `git pull --ff-only`:
+   ```bash
+   git tag --list 'v0.2*'          # expect: v0.2.0-rc
+   git describe --tags HEAD        # expect: v0.2.0-rc (or -N-g if pulled past it)
+   ```
+2. Version lockstep on the Mac (all three must print `0.2.0`):
+   ```bash
+   PYTHONPATH=cli python3 -m llmtuner --version   # expect: llmtuner 0.2.0
+   grep '"version"' frontend/package.json          # expect: "version": "0.2.0"
+   curl -s http://localhost:8000/openapi.json | python3 -c \
+     'import json,sys; print(json.load(sys.stdin)["info"]["version"])'  # expect: 0.2.0
+   ```
+3. Search live on the hosted half (the S73 mount fix, restarted at close):
+   open http://76.13.122.86:8090 → ⌘K → `receipt` → results (NOT the
+   pre-S74 404-empty); or `curl -s -o /dev/null -w '%{http_code}\n' \
+   http://76.13.122.86:8090/api/search?q=receipt` → **401** (route mounted
+   + guarded; a 404 means the fix did not deploy).
+4. Walk `docs/RELEASE-v0.2.0-rc.md` "What shipped" — any row whose claim
+   you can already disprove on this Mac (e.g. serve confirm, palette, seed
+   badge) is a finding; otherwise reply "rc surfaces ok" and the GA gate
+   (board 16/16) is purely the remaining recipe ticks.
+Expect: 401 (not 404) unauthenticated on `/api/search`, `0.2.0` everywhere,
+tag resolves. This row exists because "version lockstep" was only a comment
+until S74 made it a test — verifying it on the Mac closes the -rc→GA loop.
+
 ---
 
 Order to run them: 1 → 2 → 3 is one sitting on the repo checkout; 11 fits
 the same sitting (needs only `llmtuner up`); 4 is the big E2E; 15 rides 4
-(it IS Scripts A–C run from the v3 docs, so do it after 12 → 13 → 14 and
-the palette half after S74); 5 is best on
+(it IS Scripts A–C run from the v3 docs, so do it after 12 → 13 → 14 —
+the palette half is no longer expected-fail: the S74 mount fix shipped and
+the VPS was restarted at close); 16 rides 15 (two minutes inside the same
+session); 5 is best on
 a clean machine or disposable user; 6–8 build on each other (installed
 runtime → companion → bridge → artifacts) and 12 → 13 chain straight off 6–8
 (same grant, then train); 14 rides any completed S50-era run's fused dir +

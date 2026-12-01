@@ -43,8 +43,8 @@ checkboxes, commit bodies). This file is the index; issue bodies live at
 | 15 | Compare: hosted-column model pickers | RESOLVED | S13 | gpt-4o / gpt-5.5 / claude-sonnet-5 offered; per-session model choice surfaced in UI stays a ROADMAP box. |
 | 16 | Docs: README rewrite + screenshots | RESOLVED | S14 (+S39) | README rewritten; `docs/screenshots/00+01` re-shot (S39). The 6 legacy Sept-14 storyboard shots in `screenshots/` stay stale (see `docs/SCREENSHOTS.md`); S73 (11-29) refreshes after a Mac session. |
 | 17 | Shared-instance hardening | RESOLVED | S15 + S44 | signup limiter, local_mode refusal, `docs/CREDENTIALS.md`, CSP headers, login throttle — all LIVE on :8090 since the S55 restart. |
-| 18 | v0.1.0 release | **CLOSED (GitHub)** | `0d2a2a5` | tag v0.1.0 + notes; v0.1.1 followed (S45 `2697a48`); v0.2.0-rc scheduled as S74. |
-| 19 | Commit train automation | ACTIVE (umbrella) | the lane itself | One-commit-per-day streak held since 09-16; October closed; November train ARMED 11-06 with Carlos's GO. Keep open until the S74 month close. |
+| 18 | v0.1.0 release | **CLOSED (GitHub)** | `0d2a2a5` | tag v0.1.0 + notes; v0.1.1 followed (S45 `2697a48`); v0.2.0-rc tagged at the S74 close (12-01) — GA gate is the MAC-VERIFY board, see `docs/RELEASE-v0.2.0-rc.md`. |
+| 19 | Commit train automation | ACTIVE (umbrella) | the lane itself | One-commit-per-day streak held since 09-16; October + November trains closed (S45, S74). Stays open until December is armed (`docs/COMMIT-TRAIN-DECEMBER.md` is DRAFT awaiting GO). |
 | 20 | VPS keepalive cron | **CLOSED (GitHub)** | H2 | `scripts/keepalive.sh`, flock-guarded 10-min tick; runbook + drift detector documented in S55. |
 | 21 | Phase 5: theme pass + styled components | RESOLVED | S17 + S18 | theme.css tokens, sentence-cased statuses, iters stepper/chips, ConfirmDialog, VuMeter. |
 | 22 | Phase 5: accessibility (WCAG AA) | RESOLVED | S19 | AA contrast both themes, `:focus-visible`, skip link, label associations, `role="alert"`. |
@@ -94,7 +94,7 @@ done
 - **Closed here (sign-off recorded, flip pending):** #1, #42 → 2
 - **RESOLVED by the train, flip pending:** 23 issues (see Bookkeeping)
 - **Shipped, Mac verify pending:** #6–#9, #26, #28, #29, #45 → 8 (board #1–#7; #6 has no board recipe yet)
-- **Genuinely open threads:** #19 (umbrella, until S74) · #25 (ADR sign-off — the month's gating decision) · #30 (E2E path) · #35, #37, #40 (partials) · #38 (until S65) · #41 (deferred) · #46 (RCA) → 9
+- **Genuinely open threads:** #19 (umbrella, until December is armed) · #25 (ADR sign-off — the month's gating decision) · #30 (E2E path) · #35, #37, #40 (partials) · #38 (until S65) · #41 (deferred) · #46 (RCA) → 9
 
 Sept's original "20 issues" estimate is superseded: #21–#41 were created as the
 ROADMAP decomposition, #42–#46 as same-day demo-run reports.

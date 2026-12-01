@@ -16,10 +16,11 @@ async def lifespan(_app: FastAPI):
 
 
 # S16 (#18): version is surfaced here (FastAPI/openapi.json -> /docs) and in
-# the CLI (`llmtuner --version`); keep in lockstep with the v0.1.1 git tag.
+# the CLI (`llmtuner --version`); keep in lockstep with the v0.2.0-rc git tag
+# (S74 month close).
 app = FastAPI(
     title="LLM Fine Tuner & Agent Tester API",
-    version="0.1.1",
+    version="0.2.0",
     lifespan=lifespan,
 )
 
@@ -47,6 +48,11 @@ app.include_router(fine_tuned_model.router)
 app.include_router(library.router)
 app.include_router(bridge.router)
 app.include_router(bridge.ws_router)
+# S74 (fixing the S73 drift catch): the S67 search router was imported but
+# never mounted — /api/search 404'd on the live app while the tests passed
+# because the test fixtures mount the router themselves. This line is pinned
+# by tests/test_month_close_s74.py against the REAL app object.
+app.include_router(search.router)
 
 
 @app.get("/health")
