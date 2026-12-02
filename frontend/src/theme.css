@@ -1016,6 +1016,30 @@ button {
   color: var(--text);
 }
 
+/* S96 (error explainer phase 2): the AI-provenance chip on a merged
+   explanation card, and the Ask AI action row under the list. Deliberately
+   distinct from the badge-* status colors: this marks WHO said it, not how
+   the run went. */
+.ai-badge {
+  margin-left: 6px;
+  padding: 1px 6px;
+  border-radius: 999px;
+  font-size: 10px;
+  font-weight: 600;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  color: var(--primary);
+  border: 1px solid var(--primary);
+  background: transparent;
+  vertical-align: 1px;
+}
+.explain-ai-row {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin-top: 8px;
+}
+
 /* Live loss curve (S11, issue #4): tiny SVG chart inside the run card. */
 .loss-chart {
   margin: 10px 0 0;

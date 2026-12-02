@@ -9,6 +9,7 @@ import type {
     BridgeTrainJob,
     Dataset,
     ErrorExplanation,
+    ExplainLlmResult,
     LossPoint,
     TrainingRun,
 } from "../types";
@@ -57,6 +58,10 @@ export default function Train() {
     const [run, setRun] = useState<TrainingRun | null>(null);
     const [losses, setLosses] = useState<LossPoint[]>([]);
     const [explains, setExplains] = useState<ErrorExplanation[]>([]);
+    // S96: merged rules+AI reading, fetched only on the explicit "Ask AI"
+    // click. null = never asked for this run.
+    const [aiExplain, setAiExplain] = useState<ExplainLlmResult | null>(null);
+    const [aiBusy, setAiBusy] = useState(false);
     const [error, setError] = useState<string | null>(null);
     const [starting, setStarting] = useState(false);
     const [attachId, setAttachId] = useState("");
@@ -106,7 +111,11 @@ export default function Train() {
     // S29 (issue #33): once a failed run carries error text, ask the backend
     // to map it to human cause + fix. Fetch failures are swallowed — the raw
     // error box already shows the truth, the explainer is a courtesy.
+    // S96: the AI layer never rides a stale run — its merged answer resets
+    // with every run change alongside the rules.
     useEffect(() => {
+        setAiExplain(null);
+        setAiBusy(false);
         if (!run || run.status !== "failed" || !run.error_message) {
             setExplains([]);
             return;
@@ -115,6 +124,20 @@ export default function Train() {
             .then(setExplains)
             .catch(() => setExplains([]));
     }, [run]);
+
+    // S96: explicit, user-triggered only — this POST is the ONE path that
+    // spends a hosted LLM call in the whole app experience. Busy state guards
+    // double-clicks; a failed fetch keeps the rules visible.
+    function askAi() {
+        if (!run || aiBusy) return;
+        setAiBusy(true);
+        apiFetch<ExplainLlmResult>(`/training-runs/${run.id}/explain-llm`, { method: "POST" })
+            .then(setAiExplain)
+            .catch((e) =>
+                setAiExplain({ entries: [], llm_used: false, cached: false, error: String(e) })
+            )
+            .finally(() => setAiBusy(false));
+    }
 
     function stopPolling() {
         if (pollRef.current !== null) {
@@ -522,16 +545,53 @@ export default function Train() {
                             <div className="run-meta">Failed before error capture shipped (no recorded reason).</div>
                         )
                     )}
-                    {explains.length > 0 && (
+                    {(explains.length > 0 || aiExplain) && (
                         <div className="run-explainer" role="note">
-                            <div className="run-explainer-heading">What this probably means</div>
-                            {explains.map((ex) => (
-                                <div className="run-explainer-item" key={ex.title}>
-                                    <strong>{ex.title}</strong>
-                                    <p>{ex.cause}</p>
-                                    <p className="run-explainer-fix">{ex.fix}</p>
-                                </div>
-                            ))}
+                            <div className="run-explainer-heading">
+                                What this probably means
+                                {/* S96: honesty chip — the merged answer only
+                                    exists because the user asked for it. */}
+                                <span className="hint" tabIndex={0} aria-label="About the failure explainer">
+                                    <HelpCircle size={13} />
+                                    <span className="hint-bubble">
+                                        Cards without a badge come from our built-in map of known
+                                        failure patterns. "Ask AI" sends the tail of this run's
+                                        error log (secrets redacted) to the configured model and
+                                        adds its reading below, labelled AI. Nothing else about the
+                                        run leaves the server, and a cached answer never re-bills.
+                                    </span>
+                                </span>
+                            </div>
+                            {/* S96: before the first Ask AI click the plain
+                                rule list renders; after it, the server's
+                                merged list (rules first, AI after, generic
+                                fallback dropped when the model answered). */}
+                            {(aiExplain ? aiExplain.entries : explains.map((ex) => ({ ...ex, source: "rule" as const }))).map(
+                                (ex, i) => (
+                                    <div className="run-explainer-item" key={`${ex.source}-${i}-${ex.title}`}>
+                                        <strong>{ex.title || "Notes from the error"}</strong>
+                                        {ex.source === "llm" && <span className="ai-badge">AI</span>}
+                                        <p>{ex.cause}</p>
+                                        <p className="run-explainer-fix">{ex.fix}</p>
+                                    </div>
+                                )
+                            )}
+                            {aiExplain && !aiExplain.llm_used && aiExplain.error && (
+                                <p className="run-explainer-fix">{aiExplain.error}</p>
+                            )}
+                            <div className="explain-ai-row">
+                                <button
+                                    type="button"
+                                    className="btn btn-ghost btn-sm"
+                                    onClick={askAi}
+                                    disabled={aiBusy}
+                                >
+                                    {aiBusy ? "Thinking…" : aiExplain ? (aiExplain.llm_used ? "Re-ask AI" : "Try AI again") : "Ask AI about this failure"}
+                                </button>
+                                {aiExplain?.cached && (
+                                    <span className="run-meta">cached answer (no new API call)</span>
+                                )}
+                            </div>
                         </div>
                     )}
                     {run.completed_at && (

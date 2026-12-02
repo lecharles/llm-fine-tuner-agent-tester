@@ -8,13 +8,16 @@ from models.training_run import TrainingRun
 from models.user import User
 from schemas.training_run import (
     ErrorExplanationOut,
+    ExplainedEntryOut,
+    ExplainLlmOut,
     LossPoint,
     TrainingRunCreate,
     TrainingRunHistoryOut,
     TrainingRunOut,
 )
 from core.security import get_current_user
-from training.explainer import explain_error
+from training.explainer import _GENERIC, explain_error
+from training.explainer_llm import explain_with_llm
 from training.losses import read_losses
 from training.preflight import mlx_training_available
 from training.runner import run_training
@@ -224,3 +227,51 @@ def read_run_explain(
     if run is None:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Training run not found")
     return [e.as_dict() for e in explain_error(run.error_message or "")]
+
+
+@router.post("/{run_id}/explain-llm", response_model=ExplainLlmOut)
+def explain_run_with_llm(
+    run_id: int,
+    db: Session = Depends(get_db),
+    current_user: User = Depends(get_current_user),
+):
+    # S96 (ROADMAP "Training error explainer"): explicit user action — "Ask
+    # AI" on a failed run card. The GET /explain contract above stays pure
+    # rules (fast, free, offline); THIS endpoint is the only path that spends
+    # a hosted call, and it merges: deterministic rule entries first, the
+    # model's reading after, deduped by title. Never 500s on provider
+    # failure — the degraded shape carries llm_used=False + the error line.
+    run = (
+        db.query(TrainingRun)
+        .filter(TrainingRun.id == run_id, TrainingRun.user_id == current_user.id)
+        .first()
+    )
+    if run is None:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Training run not found")
+    error_text = run.error_message or ""
+    if not error_text.strip():
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="This run recorded no error text to explain",
+        )
+
+    rules = explain_error(error_text)
+    llm = explain_with_llm(run.id, error_text)
+
+    entries: list[ExplainedEntryOut] = []
+    seen: set[str] = set()
+    for e in rules:
+        # When the model actually answered, the generic "copy this to issue
+        # #33" fallback is noise — drop it, keep the specific rules.
+        if llm["llm_used"] and e.title == _GENERIC.title:
+            continue
+        if e.title.lower() not in seen:
+            seen.add(e.title.lower())
+            entries.append(ExplainedEntryOut(**e.as_dict(), source="rule"))
+    for e in llm["entries"]:
+        if e["title"].lower() not in seen:
+            seen.add(e["title"].lower())
+            entries.append(ExplainedEntryOut(**e, source="llm"))
+    return ExplainLlmOut(
+        entries=entries, llm_used=llm["llm_used"], cached=llm["cached"], error=llm["error"]
+    )

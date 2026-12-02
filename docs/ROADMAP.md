@@ -166,6 +166,11 @@ explanation of what went wrong and how to fix it, shown in the UI instead of a r
 the product's whole thesis: it abstracts something brutally technical, so it should explain failures,
 not dump them. New backend endpoint plus an LLM call plus UI. A post-MVP differentiator.
 
+- [x] DONE in two phases: S29 shipped the deterministic rule map (GET /explain, "What this probably
+  means" cards); S96 added the LLM escalation — explicit "Ask AI" action, the failure text
+  secret-redacted and tail-clipped before it reaches the generation ladder, rules-first merged
+  answer with provenance badges, honest degradation when no provider can answer.
+
 ### Sharing and visibility
 
 - [ ] Owner can mark a dataset public or private (is_public flag on datasets)

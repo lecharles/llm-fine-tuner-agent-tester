@@ -29,6 +29,23 @@ class ErrorExplanationOut(BaseModel):
     fix: str
 
 
+class ExplainedEntryOut(ErrorExplanationOut):
+    # S96: an entry inside the AI-escalated answer, tagged with its provenance
+    # so the UI can tell the rule map's readings from the model's.
+    source: str  # "rule" | "llm"
+
+
+class ExplainLlmOut(BaseModel):
+    # S96 (ROADMAP "Training error explainer"): result of the explicit
+    # POST explain-llm. entries is ALWAYS present and honest (rule map first);
+    # llm_used=False + error wording is the degraded shape when the provider
+    # ladder says no — the endpoint never fails because the model did.
+    entries: list[ExplainedEntryOut]
+    llm_used: bool
+    cached: bool
+    error: str | None = None
+
+
 class TrainingRunHistoryOut(BaseModel):
     # S35 (#36): run history 1 — one summary row per run for the history list:
     # dataset name (denormalized via a LEFT JOIN so runs whose dataset was

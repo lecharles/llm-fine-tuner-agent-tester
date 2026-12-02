@@ -53,6 +53,18 @@ export type ErrorExplanation = {
     fix: string;
 };
 
+// S96 (ROADMAP "Training error explainer"): merged answer from
+// POST /api/training-runs/{id}/explain-llm — rule entries first, then the
+// model's reading; source tags provenance so "AI" never masquerades as the
+// deterministic map. llm_used=false + error is the honest degraded shape.
+export type ExplainedEntry = ErrorExplanation & { source: "rule" | "llm" };
+export type ExplainLlmResult = {
+    entries: ExplainedEntry[];
+    llm_used: boolean;
+    cached: boolean;
+    error: string | null;
+};
+
 // One point on the live loss curve, parsed from train.log by
 // GET /training-runs/{id}/losses (S11, issue #4).
 export type LossPoint = {
