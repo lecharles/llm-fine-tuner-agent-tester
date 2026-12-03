@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { useParams, Link } from "react-router-dom";
 import { ArrowLeft, Sparkles, Download, FileDown, Plus, Pencil, Trash2, ChevronLeft, ChevronRight, Upload, HelpCircle, Wand2, MessagesSquare, Eraser, GitMerge } from "lucide-react";
 import { apiDownload, apiFetch, apiUpload } from "../api";
@@ -27,6 +27,13 @@ export default function DatasetDetail() {
     const [prompt, setPrompt] = useState("");
     const [savingPrompt, setSavingPrompt] = useState(false);
     const [suggesting, setSuggesting] = useState(false);
+    // S97 (ROADMAP "Auto-fill the use-case prompt from the dataset name and
+    // description"): the exact starter currently shown UNTOUCHED in the box,
+    // so the "review then save" note only rides text the user hasn't edited.
+    // promptTouched pins "typing beats the draft" — a round-trip that lands
+    // after the user started typing must never overwrite their text.
+    const [autoDraft, setAutoDraft] = useState("");
+    const promptTouched = useRef(false);
     const [genCount, setGenCount] = useState(20);
     const [generating, setGenerating] = useState(false);
     const [preset, setPreset] = useState("general");
@@ -66,6 +73,11 @@ export default function DatasetDetail() {
                 setDataset(d);
                 setPairs(p);
                 setPrompt(d.use_case_prompt ?? "");
+                // S97: a fresh unsaved box starts untainted; the draft effect
+                // below keys off the saved prompt, this reset keeps the
+                // touched-flag honest across datasetId changes.
+                promptTouched.current = false;
+                setAutoDraft("");
             })
             .catch((err) => setError(err instanceof Error ? err.message : "Failed to load"))
             .finally(() => setLoading(false));
@@ -75,6 +87,32 @@ export default function DatasetDetail() {
             .then((ds) => setOwnDatasets(ds))
             .catch(() => setOwnDatasets([]));
     }, [datasetId]);
+
+    // S97 (ROADMAP "Auto-fill the use-case prompt from the dataset name and
+    // description"): open a well-described dataset with no saved prompt and
+    // the S27 starter is drafted into the box automatically — so generation
+    // is one Save away, not a hunt for the wand. Non-destructive by design:
+    // the draft only lives in the editable box (the server row never changes
+    // until Save prompt), typing during the round-trip beats the draft, and
+    // a failed/empty suggestion stays silent — the Suggest button and the
+    // empty-box hint still carry the old path (S56 lesson: an optional
+    // nicety must never poison the page error).
+    useEffect(() => {
+        if (!dataset || dataset.use_case_prompt) return;
+        let active = true;
+        apiFetch<{ suggestion: string }>(`/datasets/${dataset.id}/use-case-suggestion`, { method: "POST" })
+            .then((res) => {
+                if (!active || !res.suggestion || promptTouched.current) return;
+                setPrompt(res.suggestion);
+                setAutoDraft(res.suggestion);
+            })
+            .catch(() => {
+                /* silent: empty box + hint below remains the whole story */
+            });
+        return () => {
+            active = false;
+        };
+    }, [dataset]);
 
     // Save the dataset's use_case_prompt (generation reads it server-side).
     async function handleSavePrompt() {
@@ -105,6 +143,9 @@ export default function DatasetDetail() {
             );
             if (res.suggestion) {
                 setPrompt(res.suggestion);
+                // S97: a manual Suggest lands in the same "review then save"
+                // state as the auto-draft, so the note explains both paths.
+                setAutoDraft(res.suggestion);
             } else {
                 setError("Give the dataset a name or description first.");
             }
@@ -350,7 +391,9 @@ export default function DatasetDetail() {
                                     <span className="hint-bubble">
                                         One or two sentences describing the persona you want. Every generated
                                         pair follows it - save it before pressing Generate, which reads the
-                                        saved prompt, not the unsaved box.
+                                        saved prompt, not the unsaved box. With nothing saved yet, a starter
+                                        is drafted here automatically from the dataset's name and
+                                        description - review it, then save.
                                     </span>
                                 </span>
                             </div>
@@ -360,7 +403,10 @@ export default function DatasetDetail() {
                                 rows={3}
                                 placeholder="e.g. A terse assistant that answers in one sentence"
                                 value={prompt}
-                                onChange={(e) => setPrompt(e.target.value)}
+                                onChange={(e) => {
+                                    promptTouched.current = true; // S97: typing beats any in-flight draft
+                                    setPrompt(e.target.value);
+                                }}
                             />
                             <div className="dd-row">
                                 <button className="btn btn-ghost" onClick={handleSavePrompt} disabled={savingPrompt}>
@@ -377,7 +423,14 @@ export default function DatasetDetail() {
                                     </button>
                                 </div>
                             </div>
-                            {!dataset.use_case_prompt && <div className="dd-hint">Save a use-case prompt first.</div>}
+                            {!dataset.use_case_prompt && (autoDraft && prompt === autoDraft ? (
+                                <div className="dd-hint">
+                                    Starter drafted from this dataset's name and description - review it,
+                                    edit if you like, then Save prompt. Nothing is saved until you do.
+                                </div>
+                            ) : (
+                                <div className="dd-hint">Save a use-case prompt first.</div>
+                            ))}
                             <GenerationStatusLine />
                         </div>
 

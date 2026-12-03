@@ -148,7 +148,7 @@ This repo is the flagship. Later, extract dedicated showcase repos.
 
 ### Generation and dataset UX
 
-- [ ] Auto-fill the use-case prompt from the dataset name and description: when the prompt is empty, pre-populate the generation prompt editor with a draft built from the dataset's name and description, so a well-described dataset is ready to generate from with little or no typing (the description often already reads as a usable prompt). Editable and non-destructive before saving
+- [x] Auto-fill the use-case prompt from the dataset name and description: when the prompt is empty, pre-populate the generation prompt editor with a draft built from the dataset's name and description, so a well-described dataset is ready to generate from with little or no typing (the description often already reads as a usable prompt). Editable and non-destructive before saving. DONE (S97: opening a dataset with no saved prompt auto-drafts the S27 starter into the box; typing beats the draft, nothing is written until Save prompt, failures stay silent with the manual Suggest path intact).
 
 ### Compare chat depth
 
