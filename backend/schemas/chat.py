@@ -25,6 +25,11 @@ class ChatSessionOut(BaseModel):
     compare_model_b: str | None = None
     compare_ollama_model: str | None = None
     created_at: datetime
+    # S98: message total for the "Recent compares" strip. Computed ONLY by
+    # the list endpoint (one grouped query, no N+1); every other response —
+    # create included — reports 0, which is honest: the session is brand new
+    # at create time and no caller renders the count there.
+    message_count: int = 0
 
     model_config = {"from_attributes": True}
 

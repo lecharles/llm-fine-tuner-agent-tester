@@ -1,4 +1,5 @@
 from fastapi import APIRouter, Depends, HTTPException, status
+from sqlalchemy import func
 from sqlalchemy.orm import Session
 
 from database import get_db
@@ -89,7 +90,34 @@ def list_chat_sessions(
     db: Session = Depends(get_db),
     current_user: User = Depends(get_current_user),
 ):
-    return db.query(ChatSession).filter(ChatSession.user_id == current_user.id).all()
+    """S98: the compare history, newest-first, each row carrying the model
+    picks the session actually used (already stored since S13 — this endpoint
+    is how the UI surfaces them) plus a message_count.
+
+    The count is ONE grouped query over the listed ids, not a query per row;
+    sessions owned by others are never counted (nor even listed) — the S31
+    owner-scoping rule, same as every other list in this app."""
+    sessions = (
+        db.query(ChatSession)
+        .filter(ChatSession.user_id == current_user.id)
+        .order_by(ChatSession.id.desc())
+        .all()
+    )
+    counts: dict[int, int] = {}
+    if sessions:
+        rows = (
+            db.query(ChatMessage.chat_session_id, func.count(ChatMessage.id))
+            .filter(ChatMessage.chat_session_id.in_([s.id for s in sessions]))
+            .group_by(ChatMessage.chat_session_id)
+            .all()
+        )
+        counts = dict(rows)
+    out = []
+    for s in sessions:
+        item = ChatSessionOut.model_validate(s)
+        item.message_count = counts.get(s.id, 0)
+        out.append(item)
+    return out
 
 
 @router.get("/{session_id}", response_model=ChatSessionOut)

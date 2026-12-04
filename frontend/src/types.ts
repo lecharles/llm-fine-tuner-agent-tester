@@ -95,6 +95,7 @@ export type ChatSession = {
     compare_model_b: string | null;
     compare_ollama_model: string | null; // S13: optional fifth column, null = off
     created_at: string;
+    message_count?: number; // S98: filled by GET /chat-sessions (recent-compares strip)
 };
 
 export type ChatMessage = {

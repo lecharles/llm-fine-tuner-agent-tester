@@ -39,6 +39,32 @@ const COL_COLOR: Record<string, string> = {
     ollama: "var(--info)",
 };
 
+// S98: coarse "how old" for the recent-compares chips — no dependency for
+// what is a label, not a clock. ISO strings from the API are UTC.
+function timeAgo(iso: string): string {
+    const secs = Math.max(1, Math.floor((Date.now() - new Date(iso).getTime()) / 1000));
+    if (secs < 60) return `${secs}s`;
+    const mins = Math.floor(secs / 60);
+    if (mins < 60) return `${mins}m`;
+    const hours = Math.floor(mins / 60);
+    if (hours < 24) return `${hours}h`;
+    return `${Math.floor(hours / 24)}d`;
+}
+
+// S98: the model picks a session ACTUALLY used, as one mono line — the
+// ROADMAP ask ("per-session model choice surfaced in the UI") rendered from
+// the stored row, not from picker state, so a reload never rewrites history.
+// Old rows can carry null picks (pre-S13 columns); the backend defaults are
+// what those sessions fanned out with, so they read as truth, not a guess.
+function sessionPicks(s: ChatSession): string {
+    const picks = [
+        s.compare_model_a ?? OPENAI_MODELS[0],
+        s.compare_model_b ?? ANTHROPIC_MODELS[0],
+    ];
+    if (s.compare_ollama_model) picks.push(`ollama:${s.compare_ollama_model}`);
+    return picks.join(" · ");
+}
+
 export default function Compare() {
     const [models, setModels] = useState<FineTunedModel[]>([]);
     const [modelId, setModelId] = useState<number | "">("");
@@ -57,6 +83,17 @@ export default function Compare() {
     // S58: the session leaderboard (thumbs per column), refreshed after every
     // rating and every turn. null = nothing fetched yet (no session).
     const [scores, setScores] = useState<SessionScores | null>(null);
+    // S98: this account's compare sessions, newest-first, picks included —
+    // the strip that makes a compare durable past a page reload. Failure to
+    // load it is silent (it is history, not the chat itself).
+    const [sessions, setSessions] = useState<ChatSession[]>([]);
+    // S98: the session object behind the live transcript (create or resume
+    // sets it). Kept as state, not just the ref, so the picks line re-renders
+    // with it. null = the user has not started or resumed a compare yet.
+    const [session, setSession] = useState<ChatSession | null>(null);
+    // S98: resume in flight. Distinct from `sending` so the column threads
+    // never fake a "thinking" VU meter while only replaying stored messages.
+    const [resuming, setResuming] = useState(false);
 
     // The session id lives in a ref: it persists across renders and we read it
     // synchronously inside the send handler. null means "no session yet".
@@ -101,6 +138,57 @@ export default function Compare() {
         }
     }
 
+    // S98: the compare history strip. Silent on failure — the list is
+    // memory, not the conversation; a flaky read must never poison the page
+    // error (the S56 lesson for optional chrome).
+    async function refreshSessions() {
+        try {
+            setSessions(await apiFetch<ChatSession[]>("/chat-sessions"));
+        } catch {
+            /* the strip just stays empty */
+        }
+    }
+
+    // S98: the list loads once; the create path refreshes it after a POST.
+    useEffect(() => {
+        refreshSessions();
+    }, []);
+
+    // S98: resume a stored compare. Everything the session row says becomes
+    // the live state: transcript, leaderboard, and the model picks the columns
+    // ACTUALLY used (not whatever the pickers defaulted to). A fine-tuned
+    // model deleted since then still reads fine — history + ratings work,
+    // sending stays disabled until the user picks a real model again.
+    async function resumeSession(s: ChatSession) {
+        if (s.id === sessionRef.current) return;
+        setResuming(true);
+        setError(null);
+        try {
+            const msgs = await apiFetch<ChatMessage[]>(`/chat-sessions/${s.id}/messages`);
+            const a = s.compare_model_a ?? OPENAI_MODELS[0];
+            const b = s.compare_model_b ?? ANTHROPIC_MODELS[0];
+            const oll = s.compare_ollama_model ?? "";
+            const known = models.some((m) => m.id === s.fine_tuned_model_id);
+            setModelId(known ? s.fine_tuned_model_id : "");
+            setOpenaiModel(a);
+            setAnthropicModel(b);
+            setOllamaModel(oll);
+            sessionRef.current = s.id;
+            // The setup fingerprint must match what ensureSession() computes
+            // for THIS state combo, so the first send after a resume continues
+            // the resumed session instead of silently minting a new one.
+            sessionSetupRef.current = `${known ? s.fine_tuned_model_id : ""}|${a}|${b}|${oll}`;
+            setSession(s);
+            setMessages(msgs);
+            setScores(null);
+            await refreshScores(s.id);
+        } catch (err) {
+            setError(err instanceof Error ? err.message : "Failed to load compare");
+        } finally {
+            setResuming(false);
+        }
+    }
+
     // Lazy session: create one only when we first need it (or when the column
     // setup changed since the last session). Returns the session id to use.
     async function ensureSession(): Promise<number> {
@@ -108,7 +196,7 @@ export default function Compare() {
         if (sessionRef.current !== null && sessionSetupRef.current === setup) {
             return sessionRef.current;
         }
-        const session = await apiFetch<ChatSession>("/chat-sessions", {
+        const created = await apiFetch<ChatSession>("/chat-sessions", {
             method: "POST",
             body: {
                 fine_tuned_model_id: modelId,
@@ -117,16 +205,18 @@ export default function Compare() {
                 compare_ollama_model: ollamaModel === "" ? null : ollamaModel,
             },
         });
-        sessionRef.current = session.id;
+        sessionRef.current = created.id;
         sessionSetupRef.current = setup;
+        setSession(created); // S98: the picks line renders from the stored row
         setMessages([]); // a new session (first use or setup change) starts a fresh transcript
         setScores(null); // and a fresh scoreboard — old session's ratings don't ride over
-        return session.id;
+        void refreshSessions(); // S98: the strip learns about it (fire-and-forget)
+        return created.id;
     }
 
     async function handleSend(e: React.FormEvent) {
         e.preventDefault();
-        if (modelId === "" || prompt.trim() === "") return;
+        if (modelId === "" || prompt.trim() === "" || resuming) return;
         setSending(true);
         setError(null);
         try {
@@ -181,6 +271,24 @@ export default function Compare() {
     // to the fan-out via the session's compare_ollama_model.
     const columns: string[] = ollamaModel === "" ? [...BASE_COLUMNS] : [...BASE_COLUMNS, "ollama"];
 
+    // S98: honesty about picks. `pendingSwitch` is the moment after a picker
+    // move but before the next send — the transcript on screen still belongs
+    // to the session's STORED picks; the next send will mint a new session.
+    // The session line says so instead of letting the swap clear a visible
+    // transcript without explanation.
+    const currentSetup = `${modelId}|${openaiModel}|${anthropicModel}|${ollamaModel}`;
+    const pendingSwitch = session !== null && sessionSetupRef.current !== currentSetup;
+    const ftName = session === null ? null : models.find((m) => m.id === session.fine_tuned_model_id)?.name ?? null;
+
+    // S98: a resumed (or legacy) row can carry a pick that is NOT in the
+    // hardcoded option list — a model name retired from the picker, or an
+    // Ollama model installed elsewhere. Merge it in instead of letting the
+    // <select> render blank: the UI must be able to SHOW what was used even
+    // when it can no longer offer it as a fresh choice.
+    const openaiOptions = OPENAI_MODELS.includes(openaiModel) ? OPENAI_MODELS : [openaiModel, ...OPENAI_MODELS];
+    const anthropicOptions = ANTHROPIC_MODELS.includes(anthropicModel) ? ANTHROPIC_MODELS : [anthropicModel, ...ANTHROPIC_MODELS];
+    const ollamaOptions = ollamaModel !== "" && !ollamaModels.includes(ollamaModel) ? [ollamaModel, ...ollamaModels] : ollamaModels;
+
     return (
         <div className="compare">
             <div className="compare-head">
@@ -211,12 +319,64 @@ export default function Compare() {
                         title={ollamaModels.length === 0 ? "No models installed in Ollama" : "Optional fifth column"}
                     >
                         <option value="">Ollama column: off</option>
-                        {ollamaModels.map((m) => (
+                        {ollamaOptions.map((m) => (
                             <option key={m} value={m}>Ollama: {m}</option>
                         ))}
                     </select>
                 </div>
             </div>
+
+            {/* S98: recent compares. The backend has stored every session's
+                hosted picks since S13 but the UI never listed them — a reload
+                orphaned the whole compare. Newest-first chips resume any of
+                them: transcript, leaderboard, and the stored picks all come
+                back (the picks are the ROADMAP box this row closes). */}
+            {sessions.length > 0 && (
+                <div className="compare-sessions" role="group" aria-label="Recent compares">
+                    <span className="cs-title">Recent</span>
+                    {sessions.slice(0, 8).map((s) => {
+                        const name = models.find((m) => m.id === s.fine_tuned_model_id)?.name;
+                        const active = session !== null && session.id === s.id;
+                        return (
+                            <button
+                                key={s.id}
+                                type="button"
+                                className={`cs-chip${active ? " on" : ""}`}
+                                onClick={() => resumeSession(s)}
+                                disabled={sending || resuming}
+                                aria-pressed={active}
+                                title={name
+                                    ? `Resume this compare — ${sessionPicks(s)}`
+                                    : "This compare's fine-tuned model was deleted — history loads read-only"}
+                            >
+                                <span className="cs-model">{name ?? "deleted model"}</span>
+                                <span className="cs-picks">{sessionPicks(s)}</span>
+                                <span className="cs-meta">{s.message_count ?? 0} msgs · {timeAgo(s.created_at)}</span>
+                            </button>
+                        );
+                    })}
+                </div>
+            )}
+
+            {/* S98: the live session's identity line — stored picks first, and
+                honest flags for the two states that used to be invisible:
+                pickers diverging from the session (next send = new compare)
+                and a resumed session whose model no longer exists. */}
+            {session && (
+                <div className="compare-session-line" role="status">
+                    <span className="csl-id">Compare #{session.id}</span>
+                    <span className="csl-picks">{ftName ? `${ftName} vs ` : ""}{sessionPicks(session)}</span>
+                    {pendingSwitch && (
+                        <span className="csl-pending">pickers changed — the next send starts a new compare</span>
+                    )}
+                    {/* The list is owner-scoped, so a missing name here means
+                        exactly one thing: the model was deleted since. */}
+                    {ftName === null && (
+                        <span className="csl-gone">fine-tuned model was deleted — history is read-only</span>
+                    )}
+                    {resuming && <span className="csl-resume">loading…</span>}
+                </div>
+            )}
 
             {error && <p className="form-error" role="alert">{error}</p>}
 
@@ -265,7 +425,7 @@ export default function Compare() {
                                     onChange={(e) => setOpenaiModel(e.target.value)}
                                     title="OpenAI model for this column"
                                 >
-                                    {OPENAI_MODELS.map((m) => (
+                                    {openaiOptions.map((m) => (
                                         <option key={m} value={m}>{m}</option>
                                     ))}
                                 </select>
@@ -276,7 +436,7 @@ export default function Compare() {
                                     onChange={(e) => setAnthropicModel(e.target.value)}
                                     title="Anthropic model for this column"
                                 >
-                                    {ANTHROPIC_MODELS.map((m) => (
+                                    {anthropicOptions.map((m) => (
                                         <option key={m} value={m}>{m}</option>
                                     ))}
                                 </select>
@@ -355,8 +515,8 @@ export default function Compare() {
                     onChange={(e) => setPrompt(e.target.value)}
                     required
                 />
-                <button type="submit" className="btn btn-primary" disabled={sending || modelId === "" || prompt.trim() === ""}>
-                    <Send size={16} /> {sending ? "Asking…" : "Send"}
+                <button type="submit" className="btn btn-primary" disabled={sending || resuming || modelId === "" || prompt.trim() === ""}>
+                    <Send size={16} /> {sending ? "Asking…" : resuming ? "Loading…" : "Send"}
                 </button>
             </form>
         </div>

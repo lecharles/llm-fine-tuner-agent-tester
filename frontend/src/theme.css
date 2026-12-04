@@ -1407,6 +1407,117 @@ button {
   color: var(--danger);
 }
 
+/* ---------- S98: compare session surface (recent chips + picks line) ---- */
+
+/* Recent compares: a quiet horizontal strip of resume chips under the head.
+   Each chip reads model → picks → age, newest first (the backend lists
+   them that way); 8 max so a long history never shoves the columns down. */
+.compare-sessions {
+  display: flex;
+  align-items: stretch;
+  gap: 8px;
+  margin-bottom: 10px;
+  flex-wrap: wrap;
+  flex-shrink: 0;
+}
+
+.compare-sessions .cs-title {
+  align-self: center;
+  font-size: 9px;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--text-muted);
+  font-family: var(--font-mono);
+}
+
+.cs-chip {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 1px;
+  padding: 5px 10px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  background: var(--surface);
+  cursor: pointer;
+  max-width: 250px;
+  text-align: left;
+}
+
+.cs-chip:hover:not(:disabled) {
+  border-color: var(--primary);
+  background: var(--surface-elevated);
+}
+
+.cs-chip:disabled {
+  opacity: 0.55;
+  cursor: default;
+}
+
+/* The chip the live transcript belongs to, kept lit. */
+.cs-chip.on {
+  border-color: var(--primary);
+  background: var(--primary-tint);
+}
+
+.cs-model {
+  font-size: 11.5px;
+  font-weight: 500;
+  color: var(--text);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  max-width: 230px;
+}
+
+.cs-picks {
+  font-family: var(--font-mono);
+  font-size: 9.5px;
+  color: var(--text-muted);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  max-width: 230px;
+}
+
+.cs-meta {
+  font-family: var(--font-mono);
+  font-size: 9px;
+  color: var(--text-muted);
+}
+
+/* One quiet line: who this transcript belongs to and what it used. */
+.compare-session-line {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin-bottom: 10px;
+  flex-shrink: 0;
+  font-size: 10.5px;
+}
+
+.csl-id {
+  font-family: var(--font-mono);
+  color: var(--text-muted);
+}
+
+.csl-picks {
+  font-family: var(--font-mono);
+  color: var(--text);
+}
+
+.csl-pending {
+  color: var(--warning);
+}
+
+.csl-gone {
+  color: var(--danger);
+}
+
+.csl-resume {
+  color: var(--text-muted);
+}
+
 /* Thumbs under each answered bubble: quiet until hovered or lit. */
 .msg-stack {
   display: flex;
