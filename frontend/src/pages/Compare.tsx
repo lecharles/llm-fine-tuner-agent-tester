@@ -94,6 +94,10 @@ export default function Compare() {
     // S98: resume in flight. Distinct from `sending` so the column threads
     // never fake a "thinking" VU meter while only replaying stored messages.
     const [resuming, setResuming] = useState(false);
+    // S99: honest tell for context-window management. Set after a send whose
+    // replay was trimmed (the models saw fewer turns than the transcript
+    // holds); cleared by any untrimmed send, a new session, or a resume.
+    const [trimNote, setTrimNote] = useState<string | null>(null);
 
     // The session id lives in a ref: it persists across renders and we read it
     // synchronously inside the send handler. null means "no session yet".
@@ -181,6 +185,7 @@ export default function Compare() {
             setSession(s);
             setMessages(msgs);
             setScores(null);
+            setTrimNote(null); // S99: stored transcripts replay whole; no trim happened
             await refreshScores(s.id);
         } catch (err) {
             setError(err instanceof Error ? err.message : "Failed to load compare");
@@ -210,6 +215,7 @@ export default function Compare() {
         setSession(created); // S98: the picks line renders from the stored row
         setMessages([]); // a new session (first use or setup change) starts a fresh transcript
         setScores(null); // and a fresh scoreboard — old session's ratings don't ride over
+        setTrimNote(null); // S99: a fresh transcript has no trim story to tell
         void refreshSessions(); // S98: the strip learns about it (fire-and-forget)
         return created.id;
     }
@@ -233,6 +239,16 @@ export default function Compare() {
             // error state to juggle.
             setMessages((prev) => [...prev, ...turn.messages]);
             setPrompt("");
+            // S99: if the backend trimmed the replay, say so in plain words.
+            // The worst (most-dropped) column drives the note; the transcript
+            // itself is untouched either way. Untrimmed sends clear the tell.
+            const dropped = Math.max(0, ...Object.values(turn.context_trim ?? {}));
+            setTrimNote(
+                dropped > 0
+                    ? `Context window: to fit the models' limits, the oldest ${dropped} turn${dropped > 1 ? "s were" : " was"} dropped from what the models replay — not from this transcript. ` +
+                      "Every reply above came from the model's most recent turns."
+                    : null
+            );
             await refreshScores(sessionId); // unrated columns → same counts, fresh replies appear
         } catch (err) {
             setError(err instanceof Error ? err.message : "Send failed");
@@ -401,6 +417,13 @@ export default function Compare() {
                         </span>
                     ))}
                 </div>
+            )}
+
+            {/* S99: the honest context tell — the replay was trimmed, the
+                transcript on screen was not. Quiet status line, not an error:
+                it explains WHY a model may forget an early turn. */}
+            {trimNote && (
+                <p className="context-trim-note" role="status">{trimNote}</p>
             )}
 
             <div className={`compare-cols${columns.length === 5 ? " cols-five" : ""}`} ref={colsRef}>

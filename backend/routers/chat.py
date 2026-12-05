@@ -41,6 +41,72 @@ ANSWER_CAP = (
     "Be direct and skip preamble and filler."
 )
 
+# S99: context-window management for long compares. Sessions are durable
+# (S98) — nothing bounded how much of a stored conversation got replayed:
+# every send re-sent the FULL history, so a long session eventually crossed
+# the two local Llamas' window (mlx_lm.server defaults are small) and the
+# model either errored or answered a conversation that no longer matched
+# the transcript. The cap makes the trade explicit: replay keeps the system
+# line plus the NEWEST CONTEXT_MAX_TURNS stored turns, then keeps only as
+# many of those as fit in CONTEXT_CHAR_BUDGET (~4 chars/token heuristic:
+# 12k chars ≈ 3k tokens, leaving answer headroom inside a 4k window). The
+# newest stored turn is never dropped — an out-of-budget history beats an
+# empty one. Dropped turns stay in the DB and in the transcript; only the
+# replay trims, and the turn response reports it (context_trim) so the UI
+# can say so honestly instead of gaslighting the user.
+CONTEXT_MAX_TURNS = 8
+CONTEXT_CHAR_BUDGET = 12_000
+
+
+def _trim_history(history: list[dict]) -> tuple[list[dict], int]:
+    """Cap a rebuilt column history to its newest stored turns.
+
+    Shape contract (see send_message): history[0] is the system line, the
+    last entry is the brand-new user turn, and between them sit the stored
+    turns in id order — each turn one user entry optionally followed by
+    that column's own assistant reply (S75 error rows never make it in).
+
+    Returns (kept_history, dropped_turn_count). Oldest turns go first: the
+    turn cap, then the char budget. At least one stored turn survives
+    whenever any existed. A history with nothing stored is returned
+    untouched (zero-copy fast path for first turns and short chats)."""
+    middle = history[1:-1]
+    if not middle:
+        return history, 0
+
+    # Group into turns: a user entry opens a group; an assistant entry (that
+    # column's own reply) joins it. A stray leading assistant could never be
+    # produced by the writer (user rows always land first), but the grouping
+    # is defensive anyway: it would open its own group rather than orphan.
+    groups: list[list[dict]] = []
+    for entry in middle:
+        if entry["role"] == "user" or not groups:
+            groups.append([entry])
+        else:
+            groups[-1].append(entry)
+
+    system, new_user = history[0], history[-1]
+    dropped = 0
+    if len(groups) > CONTEXT_MAX_TURNS:
+        dropped = len(groups) - CONTEXT_MAX_TURNS
+        groups = groups[-CONTEXT_MAX_TURNS:]
+
+    def _replay_chars() -> int:
+        return (
+            len(system["content"])
+            + len(new_user["content"])
+            + sum(len(e["content"]) for g in groups for e in g)
+        )
+
+    while len(groups) > 1 and _replay_chars() > CONTEXT_CHAR_BUDGET:
+        groups.pop(0)
+        dropped += 1
+
+    if not dropped:
+        return history, 0
+    kept = [system] + [e for g in groups for e in g] + [new_user]
+    return kept, dropped
+
 
 @picker_router.get("/ollama-models")
 def list_ollama_models(current_user: User = Depends(get_current_user)):
@@ -187,6 +253,7 @@ def send_message(
         .all()
     )
     histories = {}
+    context_trim: dict[str, int] = {}
     for backend in backends:
         history = [{"role": "system", "content": ANSWER_CAP}]
         for msg in prior:
@@ -197,6 +264,11 @@ def send_message(
                 # never replay into the model's own context.
                 history.append({"role": "assistant", "content": msg.content})
         history.append({"role": "user", "content": body.content})
+        # S99: cap the replay before it leaves — the DB keeps the whole
+        # conversation; the model only sees its recent window of it.
+        history, dropped = _trim_history(history)
+        if dropped:
+            context_trim[backend.label] = dropped
         histories[backend.label] = history
     replies = fan_out(backends, histories)
 
@@ -238,7 +310,7 @@ def send_message(
     for obj in created:
         db.refresh(obj)
 
-    return {"messages": created, "errors": errors}
+    return {"messages": created, "errors": errors, "context_trim": context_trim}
 
 
 @router.get("/{session_id}/messages", response_model=list[ChatMessageOut])

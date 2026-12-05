@@ -129,6 +129,10 @@ export type ChatTurn = {
     messages: ChatMessage[];
     // Per-column failure reasons for this turn: label -> message.
     errors: Record<string, string>;
+    // S99: context-window management. label -> number of OLDEST stored turns
+    // dropped from that column's REPLAY this send. Only what the model saw
+    // was trimmed — the transcript in `messages` is always the full record.
+    context_trim?: Record<string, number>;
 };
 
 export type QAPair = {

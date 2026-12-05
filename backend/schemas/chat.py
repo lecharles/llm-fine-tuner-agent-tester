@@ -92,3 +92,8 @@ class ChatTurnOut(BaseModel):
     # model's own future context. The errors map is kept for live callers.
     messages: list[ChatMessageOut]
     errors: dict[str, str] = {}
+    # S99: context-window management. label -> number of OLDEST stored turns
+    # dropped from that column's replayed history this send (0-labels absent).
+    # The transcript in `messages` is always complete — only the model's
+    # replay was trimmed. {} means nothing was dropped anywhere.
+    context_trim: dict[str, int] = {}

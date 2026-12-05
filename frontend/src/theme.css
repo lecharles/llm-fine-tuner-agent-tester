@@ -1355,6 +1355,19 @@ button {
   font-size: 11.5px;
 }
 
+/* S99: context-window trim tell — muted, small-caps-adjacent like the
+   scoreboard title, sits between the board and the columns. */
+.context-trim-note {
+  margin: 0 0 10px;
+  padding: 6px 12px;
+  border-left: 2px solid var(--text-muted);
+  border-radius: 0 var(--radius-card) var(--radius-card) 0;
+  background: var(--surface);
+  color: var(--text-muted);
+  font-size: 11.5px;
+  line-height: 1.5;
+}
+
 .sb-title {
   font-family: var(--font-mono);
   font-size: 9px;
