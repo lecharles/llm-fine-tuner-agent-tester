@@ -1,21 +1,30 @@
 import { NavLink } from "react-router-dom";
 import {
     SlidersHorizontal, Route, Database, Cpu, Box, Columns3, Sparkles, Cable, Library, History, Settings,
-    PanelLeftClose, PanelLeft, Moon, Sun, Search,
+    PanelLeftClose, PanelLeft, Moon, Sun, MonitorSmartphone, Search,
 } from "lucide-react";
 import UserMenu from "./UserMenu";
+import type { ThemeChoice } from "../theme";
 
 type Props = {
     collapsed: boolean;
     onToggleCollapse: () => void;
-    theme: "dark" | "light";
+    theme: ThemeChoice;
     onToggleTheme: () => void;
 };
 
 // S68: the sidebar's search trigger. It only dispatches the shell event the
-// CommandPalette listens for — the palette component owns all search state,
-// so button and ⌘K key open exactly the same thing.
+// CommandPalette listens for — button and ⌘K key open exactly the same thing.
 const openPalette = () => window.dispatchEvent(new Event("llmtuner:open-palette"));
+
+// S101: the cycle is system → light → dark (see theme.nextChoice). This map
+// only words the aria-label ("switch to the X theme") — the label under the
+// icon names the CURRENT choice, never the next one, to avoid lie-on-click.
+const NEXT_LABEL: Record<ThemeChoice, string> = {
+    system: "light",
+    light: "dark",
+    dark: "system",
+};
 
 // Each destination carries its own accent, so the sidebar reads as a color-coded
 // map. Red and coral are deliberately absent here: they mean delete and hosted.
@@ -72,9 +81,20 @@ export default function Sidebar({ collapsed, onToggleCollapse, theme, onToggleTh
             </nav>
 
             <div className="sidebar-foot">
-                <button className="theme-toggle" onClick={onToggleTheme}>
-                    {theme === "dark" ? <Moon size={15} /> : <Sun size={15} />}
-                    <span className="theme-label">{theme === "dark" ? "Dark" : "Light"}</span>
+                {/* S101: three choices instead of a binary flip — system
+                    (follow the OS), light, dark. Labels read the CHOICE, not
+                    the resolved paint, so "System" is honest even when the OS
+                    says dark. */}
+                <button
+                    className="theme-toggle"
+                    onClick={onToggleTheme}
+                    aria-label={`Theme: ${theme}. Activate to switch to the ${NEXT_LABEL[theme]} theme.`}
+                    title="Theme: system → light → dark"
+                >
+                    {theme === "dark" ? <Moon size={15} /> : theme === "light" ? <Sun size={15} /> : <MonitorSmartphone size={15} />}
+                    <span className="theme-label">
+                        {theme === "dark" ? "Dark" : theme === "light" ? "Light" : "System"}
+                    </span>
                     <span className="switch" />
                 </button>
                 <UserMenu />

@@ -139,7 +139,7 @@ This repo is the flagship. Later, extract dedicated showcase repos.
 - [ ] Guitar-tuner motif: cartoony logo, VU meter, Fender Stratocaster styling, tuner needle
 - [x] Style the Swagger UI to match the app theme. DONE (S100: /docs renders the swagger-ui-dist@5 dark base plus a same-origin /docs.css overlay in the app palette, filter box and persistAuthorization on, JWT surviving reloads; /redoc carries the theme through Redoc.init — brand violet #7C74F2, app font stack, no download button).
 - [ ] Polished, keyboard-first UI with tight spacing, a restrained palette, and purposeful motion
-- [ ] Light mode and dark mode
+- [x] Light mode and dark mode. DONE (S19 shipped the token system + a binary toggle; S101 closed the rest — a system/light/dark cycle that follows prefers-color-scheme, paints the saved theme on the auth screens before login, and carries the resolved theme into the branded /docs + /redoc pages).
 
 ### Product depth
 
