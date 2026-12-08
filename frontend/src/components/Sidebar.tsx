@@ -1,7 +1,7 @@
 import { NavLink } from "react-router-dom";
 import {
     SlidersHorizontal, Route, Database, Cpu, Box, Columns3, Sparkles, Cable, Library, History, Settings,
-    PanelLeftClose, PanelLeft, Moon, Sun, MonitorSmartphone, Search,
+    PanelLeftClose, PanelLeft, Moon, Sun, MonitorSmartphone, Search, BookOpen,
 } from "lucide-react";
 import UserMenu from "./UserMenu";
 import type { ThemeChoice } from "../theme";
@@ -31,6 +31,7 @@ const NEXT_LABEL: Record<ThemeChoice, string> = {
 const NAV = [
     { to: "/welcome", label: "Welcome", Icon: Sparkles, color: "var(--accent-guide)" },
     { to: "/get-started", label: "Get started", Icon: Route, color: "var(--accent-guide)" },
+    { to: "/guides", label: "Guides", Icon: BookOpen, color: "var(--accent-guide)" },
     { to: "/datasets", label: "Datasets", Icon: Database, color: "var(--info)" },
     { to: "/train", label: "Train", Icon: Cpu, color: "var(--warning)" },
     { to: "/history", label: "History", Icon: History, color: "var(--info)" },

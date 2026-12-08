@@ -15,6 +15,7 @@ import Library from "./pages/Library";
 import LibraryDatasetDetail from "./pages/LibraryDatasetDetail";
 import History from "./pages/History";
 import Settings from "./pages/Settings";
+import Guides from "./pages/Guides";
 
 // App skeleton: login and signup render bare; every authenticated page is
 // guarded by ProtectedRoute and rendered inside the sidebar shell (Layout),
@@ -44,6 +45,8 @@ export default function App() {
         <Route path="/bridge" element={<Bridge />} />
         {/* S64: account, session, and bridge-grant management. */}
         <Route path="/settings" element={<Settings />} />
+        {/* S102: the in-app handbook. */}
+        <Route path="/guides" element={<Guides />} />
       </Route>
     </Routes>
   );

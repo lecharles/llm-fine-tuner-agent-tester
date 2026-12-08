@@ -36,6 +36,10 @@ export default function Welcome() {
                     <Link to="/get-started" className="btn btn-ghost">
                         How it works
                     </Link>
+                    {/* S102: the handbook — the long answers live in-app now. */}
+                    <Link to="/guides" className="btn btn-ghost">
+                        Guides
+                    </Link>
                     {/* S71 (H4): the quickstart iters guidance, on the front
                         door itself — S30 hint pattern, keyboard-visible. */}
                     <span className="hint" tabIndex={0} aria-label="About your first runs">

@@ -143,7 +143,7 @@ This repo is the flagship. Later, extract dedicated showcase repos.
 
 ### Product depth
 
-- [ ] In-app guides explaining fine-tuning, dataset design, hyperparameters, export, and testing
+- [x] In-app guides explaining fine-tuning, dataset design, hyperparameters, export, and testing. DONE (S102: a `/guides` handbook page inside the shell — sticky TOC + nine long-form sections (the loop, fine-tuning in plain words, dataset design, the iters ladder and loss-curve reading, testing in Compare, export/serving, the Mac bridge, library/sharing, keyboard shortcuts), each with an actionable teal tip line; reachable from the sidebar and the ⌘K "Go to" list; deep-linkable via `/guides#g-<section>` anchors (BrowserRouter, so the hash is in-page)).
 - [ ] Additional small model families beyond Llama
 
 ### Generation and dataset UX

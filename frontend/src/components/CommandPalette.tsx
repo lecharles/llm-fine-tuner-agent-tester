@@ -23,6 +23,7 @@ type Item = {
 const PAGES: Item[] = [
     { kind: "nav", label: "Welcome", sub: "/welcome", to: "/welcome" },
     { kind: "nav", label: "Get started", sub: "/get-started", to: "/get-started" },
+    { kind: "nav", label: "Guides", sub: "/guides", to: "/guides" },
     { kind: "nav", label: "Datasets", sub: "/datasets", to: "/datasets" },
     { kind: "nav", label: "Train", sub: "/train", to: "/train" },
     { kind: "nav", label: "History", sub: "/history", to: "/history" },

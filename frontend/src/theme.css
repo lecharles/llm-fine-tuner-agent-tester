@@ -2932,3 +2932,172 @@ label.btn:focus-within {
 .app-shell.is-collapsed .palette-trigger .palette-kbd {
   display: none;
 }
+
+/* ---------- S102: Guides — the in-app handbook ---------- */
+/* Sticky TOC rail + long-scroll sections. All colors ride the existing
+   tokens, so the S101 system/light/dark theme works with zero extra
+   light-mode rules. */
+.guides-grid {
+  display: grid;
+  grid-template-columns: 210px minmax(0, 1fr);
+  gap: 20px;
+  align-items: start;
+  margin-top: 6px;
+}
+
+.guides-toc {
+  position: sticky;
+  top: 12px;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  padding: 8px;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-card);
+}
+
+.guides-toc-link {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 6px 8px;
+  border-radius: var(--radius);
+  color: var(--text-muted);
+  font-size: 11.5px;
+  text-decoration: none;
+}
+
+.guides-toc-link:hover {
+  color: var(--text);
+  background: var(--surface-elevated);
+}
+
+.guides-toc-link svg {
+  color: var(--accent-guide);
+  flex: none;
+}
+
+.guides-toc-link:focus-visible {
+  outline: 2px solid var(--focus-ring);
+  outline-offset: 1px;
+}
+
+.guides-body {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+  min-width: 0;
+}
+
+.guides-section {
+  scroll-margin-top: 12px;
+  padding: 16px 18px;
+}
+
+.guides-h2 {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 14px;
+  font-weight: 600;
+  margin: 0 0 8px;
+  color: var(--text);
+}
+
+.guides-section p {
+  font-size: 12px;
+  line-height: 1.65;
+  color: var(--text-muted);
+  margin: 0 0 10px;
+}
+
+.guides-section p:last-of-type {
+  margin-bottom: 0;
+}
+
+.guides-section strong {
+  color: var(--text);
+  font-weight: 500;
+}
+
+.guides-section a {
+  color: var(--primary);
+  text-decoration: none;
+}
+
+.guides-section a:hover {
+  text-decoration: underline;
+}
+
+.guides-section code {
+  font-family: var(--font-mono);
+  font-size: 11px;
+  background: var(--surface-elevated);
+  border: 1px solid var(--border);
+  border-radius: 4px;
+  padding: 1px 5px;
+  color: var(--text);
+}
+
+/* The guide accent owns this page's bullets (gs-points rides --role). */
+.guides-points {
+  --role: var(--accent-guide);
+  --role-tint: rgba(45, 212, 191, 0.14);
+  margin: 0 0 10px;
+}
+
+.guides-points li {
+  margin-bottom: 6px;
+}
+
+.guides-tip {
+  background: var(--role-tint);
+  border-left: 2px solid var(--accent-guide);
+  border-radius: 0 var(--radius) var(--radius) 0;
+  padding: 9px 12px;
+  margin: 10px 0;
+  font-size: 11.5px;
+  line-height: 1.55;
+  color: var(--text);
+}
+
+.guides-foot {
+  display: flex;
+  align-items: baseline;
+  gap: 6px;
+  flex-wrap: wrap;
+  font-size: 11.5px;
+  color: var(--text-muted);
+  padding: 2px 2px 10px;
+}
+
+.guides-foot svg {
+  color: var(--accent-guide);
+  align-self: center;
+}
+
+.guides-foot code {
+  font-family: var(--font-mono);
+  font-size: 10.5px;
+  color: var(--text);
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  /* .app-main is the scroll container (theme.css layout); TOC anchors
+     glide there, never on the page div itself. */
+  .app-main {
+    scroll-behavior: smooth;
+  }
+}
+
+@media (max-width: 900px) {
+  .guides-grid {
+    grid-template-columns: 1fr;
+  }
+  .guides-toc {
+    position: static;
+    flex-direction: row;
+    flex-wrap: wrap;
+  }
+}
