@@ -11,6 +11,7 @@ import type {
     ErrorExplanation,
     ExplainLlmResult,
     LossPoint,
+    TrainModel,
     TrainingRun,
 } from "../types";
 
@@ -50,6 +51,12 @@ export default function Train() {
     const [datasets, setDatasets] = useState<Dataset[]>([]);
     const [datasetId, setDatasetId] = useState<number | "">("");
     const [iters, setIters] = useState(DEFAULT_ITERS);
+    // S103 (ROADMAP "Additional small model families beyond Llama"): base
+    // model picker. Empty string until the catalog loads; if the fetch fails
+    // the picker stays hidden and the server default applies (an optional
+    // nicety never poisons the page — S56 lesson).
+    const [trainModels, setTrainModels] = useState<TrainModel[]>([]);
+    const [baseModel, setBaseModel] = useState("");
     const [loraRank, setLoraRank] = useState(DEFAULT_LORA_RANK);
     const [loraAlpha, setLoraAlpha] = useState(DEFAULT_LORA_ALPHA);
     const [lrText, setLrText] = useState(""); // empty = let mlx pick
@@ -82,6 +89,17 @@ export default function Train() {
         apiFetch<Dataset[]>("/datasets")
             .then(setDatasets)
             .catch((err) => setError(err instanceof Error ? err.message : "Failed to load datasets"));
+    }, []);
+
+    // S103: load the trainable base-model catalog (static config server-side).
+    useEffect(() => {
+        apiFetch<TrainModel[]>("/training-runs/models")
+            .then((ms) => {
+                setTrainModels(ms);
+                const d = ms.find((m) => m.is_default) ?? ms[0];
+                if (d) setBaseModel(d.repo);
+            })
+            .catch(() => undefined); // optional: server default still applies
     }, []);
 
     // S50: load online bridge permissions with train scope for the Mac picker.
@@ -195,6 +213,9 @@ export default function Train() {
                 method: "POST",
                 body: {
                     dataset_id: datasetId,
+                    // S103: the picked base model (omitted while the catalog
+                    // never loaded — server default covers it).
+                    ...(baseModel ? { base_model: baseModel } : {}),
                     iters,
                     lora_rank: loraRank,
                     lora_alpha: loraAlpha,
@@ -272,6 +293,9 @@ export default function Train() {
                     method: "POST",
                     body: {
                         dataset_id: datasetId,
+                        // S103: the Mac trains on the same picked base (the
+                        // bridge payload carries it through to the runner).
+                        ...(baseModel ? { base_model: baseModel } : {}),
                         iters,
                         lora_rank: loraRank,
                         lora_alpha: loraAlpha,
@@ -320,6 +344,40 @@ export default function Train() {
                         ))}
                     </select>
                 </div>
+
+                {/* S103: base model picker — only rendered once the catalog
+                    loads, so a failed fetch silently keeps the old behavior. */}
+                {trainModels.length > 0 && (
+                    <div className="field">
+                        <label className="label" htmlFor="train-base-model">
+                            Base model
+                            <span className="hint" tabIndex={0} aria-label="About the base model picker">
+                                <HelpCircle size={13} />
+                                <span className="hint-bubble">
+                                    The pretrained brain your dataset fine-tunes (QLoRA, 4-bit).
+                                    Smaller is faster; the adapter only speaks to its own base, so
+                                    Compare always lines up the matching original. Try a second
+                                    family on the same dataset for a real second opinion.
+                                </span>
+                            </span>
+                        </label>
+                        <select
+                            id="train-base-model"
+                            className="select"
+                            value={baseModel}
+                            onChange={(e) => setBaseModel(e.target.value)}
+                        >
+                            {trainModels.map((m) => (
+                                <option key={m.repo} value={m.repo}>
+                                    {m.label} · {m.params} · ~{m.approx_disk_mb} MB
+                                </option>
+                            ))}
+                        </select>
+                        {trainModels.find((m) => m.repo === baseModel)?.note && (
+                            <div className="run-meta">{trainModels.find((m) => m.repo === baseModel)?.note}</div>
+                        )}
+                    </div>
+                )}
 
                 <div className="config-row">
                     <div className="field field-iters">

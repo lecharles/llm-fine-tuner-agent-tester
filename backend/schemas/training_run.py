@@ -46,6 +46,20 @@ class ExplainLlmOut(BaseModel):
     error: str | None = None
 
 
+class TrainModelOut(BaseModel):
+    # S103 (ROADMAP "Additional small model families beyond Llama"): one
+    # catalog entry for GET /api/training-runs/models. fuse_base stays BACKEND
+    # — the UI picks by repo, and the fuse step reads the same table from
+    # training.models, so there is nothing to echo (and nothing to drift).
+    repo: str
+    label: str
+    family: str
+    params: str
+    approx_disk_mb: int
+    note: str
+    is_default: bool
+
+
 class TrainingRunHistoryOut(BaseModel):
     # S35 (#36): run history 1 — one summary row per run for the history list:
     # dataset name (denormalized via a LEFT JOIN so runs whose dataset was

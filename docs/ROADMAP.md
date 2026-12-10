@@ -144,7 +144,7 @@ This repo is the flagship. Later, extract dedicated showcase repos.
 ### Product depth
 
 - [x] In-app guides explaining fine-tuning, dataset design, hyperparameters, export, and testing. DONE (S102: a `/guides` handbook page inside the shell — sticky TOC + nine long-form sections (the loop, fine-tuning in plain words, dataset design, the iters ladder and loss-curve reading, testing in Compare, export/serving, the Mac bridge, library/sharing, keyboard shortcuts), each with an actionable teal tip line; reachable from the sidebar and the ⌘K "Go to" list; deep-linkable via `/guides#g-<section>` anchors (BrowserRouter, so the hash is in-page)).
-- [ ] Additional small model families beyond Llama
+- [x] Additional small model families beyond Llama. DONE (S103: `backend/training/models.py` is the trainable base-model catalog — Llama 3.2 1B/3B plus Qwen2.5 0.5B/1.5B/3B and Gemma 3 1B/4B, every entry a 4-bit MLX repo with a verified bf16 fuse twin (all repo ids existence-smoked against the HuggingFace API); `GET /api/training-runs/models` serves it, `export.py`'s fuse map is GENERATED from the same table (no drift), POST /api/training-runs refuses off-catalog repos with the list in the error (400, before the 425 preflight), and Train's new base-model picker shows label · params · ~disk with a per-family hint — families, sizes and honest notes where "Llama only" used to be.)
 
 ### Generation and dataset UX
 

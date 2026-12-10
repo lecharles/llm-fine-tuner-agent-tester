@@ -9,10 +9,12 @@ the tensor-dtype errors that hit when exporting GGUF straight from a quantized b
 import subprocess
 from pathlib import Path
 
-FUSE_BASE = {
-    "mlx-community/Llama-3.2-1B-Instruct-4bit": "mlx-community/Llama-3.2-1B-Instruct-bf16",
-    "mlx-community/Llama-3.2-3B-Instruct-4bit": "mlx-community/Llama-3.2-3B-Instruct-bf16",
-}
+from training.models import FUSE_MAP
+
+# S103: the map is GENERATED from the base-model catalog (backend/training/
+# models.py) so backend and UI can never drift apart on which 4-bit training
+# repo has which bf16 fuse twin — the S62 lesson applied to export.
+FUSE_BASE = dict(FUSE_MAP)
 
 
 def fuse_base_for(base_model: str) -> str:

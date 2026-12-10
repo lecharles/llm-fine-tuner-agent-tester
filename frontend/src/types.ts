@@ -13,6 +13,18 @@ export type Dataset = {
     updated_at: string | null;
 };
 
+export type TrainModel = {
+    // S103: one row of the base-model catalog (GET /api/training-runs/models).
+    // repo is what the run stores; approx_disk_mb is the 4-bit download size.
+    repo: string;
+    label: string;
+    family: string;
+    params: string;
+    approx_disk_mb: number;
+    note: string;
+    is_default: boolean;
+};
+
 export type TrainingRun = {
     id: number;
     user_id: number;

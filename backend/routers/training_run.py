@@ -11,6 +11,7 @@ from schemas.training_run import (
     ExplainedEntryOut,
     ExplainLlmOut,
     LossPoint,
+    TrainModelOut,
     TrainingRunCreate,
     TrainingRunHistoryOut,
     TrainingRunOut,
@@ -19,6 +20,7 @@ from core.security import get_current_user
 from training.explainer import _GENERIC, explain_error
 from training.explainer_llm import explain_with_llm
 from training.losses import read_losses
+from training.models import CATALOG, DEFAULT_REPO, is_supported, normalize_repo, supported_list
 from training.preflight import mlx_training_available
 from training.runner import run_training
 
@@ -84,6 +86,22 @@ def start_training_run(
             detail="Dataset has no QA pairs to train on",
         )
 
+    # S103: the base model must come from the curated catalog
+    # (backend/training/models.py). A typo'd or unsupported repo id would only
+    # surface minutes later on the Mac as a download failure, and the fuse step
+    # needs the bf16 twin this table is the single source for. Checked BEFORE
+    # the 425 preflight: a bad model is the request's fault, not the
+    # platform's. Empty/whitespace collapses to the default (honest, pinned).
+    base_repo = normalize_repo(run_in.base_model)
+    if not is_supported(base_repo):
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail=(
+                f"Unknown base model '{base_repo}'. Pick one from the catalog: "
+                f"{supported_list()}."
+            ),
+        )
+
     # 425 preflight (#42): on a non-Mac backend training can never succeed, so
     # answer plainly instead of queueing a doomed run.
     ok, reason = mlx_training_available()
@@ -106,7 +124,7 @@ def start_training_run(
     run = TrainingRun(
         user_id=current_user.id,
         dataset_id=run_in.dataset_id,
-        base_model=run_in.base_model,
+        base_model=base_repo,  # S103: the normalized (defaulted) catalog repo
         method=run_in.method,
         iters=run_in.iters,
         learning_rate=run_in.learning_rate,
@@ -173,6 +191,32 @@ def list_run_history(
             )
         )
     return history
+
+
+@router.get("/models", response_model=list[TrainModelOut])
+def list_train_models(
+    current_user: User = Depends(get_current_user),
+):
+    # S103 (ROADMAP "Additional small model families beyond Llama"): the
+    # trainable base-model catalog. Declared BEFORE /{run_id} for the same
+    # path-param reason as /history. Static config — one source of truth in
+    # training/models.py, existence-smoked against the HuggingFace API at
+    # build time — so no DB read, no user state, nothing owner-scoped; the
+    # auth gate is the house S8 shape (reads stay available, the payload is
+    # public-safe product info). fuse_base deliberately NOT echoed: the UI
+    # selects by repo and export.py reads the same table.
+    return [
+        TrainModelOut(
+            repo=m["repo"],
+            label=m["label"],
+            family=m["family"],
+            params=m["params"],
+            approx_disk_mb=m["approx_disk_mb"],
+            note=m["note"],
+            is_default=m["repo"] == DEFAULT_REPO,
+        )
+        for m in CATALOG
+    ]
 
 
 @router.get("/{run_id}", response_model=TrainingRunOut)

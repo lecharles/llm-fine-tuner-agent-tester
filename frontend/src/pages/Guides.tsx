@@ -90,7 +90,8 @@ export default function Guides() {
                     <section className="card guides-section" id="g-finetune">
                         <h2 className="guides-h2">Fine-tuning in plain words</h2>
                         <p>
-                            A base model (Llama 3.2, downloaded once to your Mac) already knows a
+                            A base model (Llama, Qwen or Gemma — the Train page's picker holds the
+                            catalog, downloaded once to your Mac) already knows a
                             huge amount — but not <em>your</em> material. Fine-tuning teaches it your
                             Q&amp;A pairs by training a small <strong>adapter</strong> (LoRA) on top:
                             the base weights stay frozen, only the add-on changes, which is why a phone

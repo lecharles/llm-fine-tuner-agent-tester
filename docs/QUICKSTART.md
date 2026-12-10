@@ -125,9 +125,16 @@ Now the magic happens.
 
 1. Click **Train** in the sidebar
 2. Select your dataset (the starter demo works for a first run)
-3. Choose a base model:
-   - **Llama 3.2 1B**: faster, uses less memory, good for testing
-   - **Llama 3.2 3B**: better quality, needs more memory
+3. Choose a base model (the picker lists the full catalog; every entry is a
+   4-bit MLX repo that trains with QLoRA and fuses via its bf16 twin):
+   - **Llama 3.2 1B** — the default: faster, least memory, best first run
+   - **Qwen2.5 0.5B / 1.5B / 3B** — strong multilingual (30+ languages); the
+     0.5B is a featherweight for plumbing smoke tests
+   - **Gemma 3 1B / 4B** — Google's small line; 1B is tiny, 4B is the
+     lineup's quality ceiling and wants a 16 GB+ Mac
+   - **Llama 3.2 3B** — the balanced quality bump for 16 GB+ Macs
+   The hint under the picker explains the one you pick; runs on a model outside
+   this catalog are refused with the list in the error.
 4. Set the number of training iterations (the presets and hint bubbles carry
    the same guidance):
    - **10-20**: plumbing smoke test only (proves the pipeline, no real quality)
@@ -257,7 +264,8 @@ Settings) explain the non-obvious parts in plain words (S65).
 - You can delete old training runs in `~/.llmtuner/training_runs/`
 
 **Training fails with "Out of memory"**
-- Switch to the 1B model
+- Switch to a smaller base model (the picker's catalog runs ~0.5B → 4B —
+  Llama 1B or Qwen 0.5B are the lightest paths)
 - Reduce the number of iterations
 - Close other apps to free up memory
 
