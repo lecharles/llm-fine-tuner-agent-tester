@@ -46,6 +46,18 @@ class PasswordChange(BaseModel):
         return _no_null_bytes(v)
 
 
+# S104: account deletion is the one write the login key proves twice — the
+# JWT already authorized the caller, the password re-proves a human who knows
+# the secret is behind it (a stolen token alone can never erase an account).
+class AccountDelete(BaseModel):
+    password: str = Field(min_length=1, max_length=4096)
+
+    @field_validator("password")
+    @classmethod
+    def no_null(cls, v: str) -> str:
+        return _no_null_bytes(v)
+
+
 class UserOut(BaseModel):
     id: int
     # str, not EmailStr: the local-mode seed user is `local@llmtuner`, which a
