@@ -359,3 +359,32 @@ export type SearchResults = {
     datasets: SearchDatasetHit[];
     pairs: SearchPairHit[];
 };
+
+// S105: mirrors GET /api/auth/export (schema "llmtuner-account-export/1",
+// shipped in S104). The UI reads user + counts to render the "what you get"
+// line and to gate the download; the section rows ride through to the file
+// untouched, so they stay loosely typed — the download never reshapes data.
+export type AccountExportCounts = {
+    datasets: number;
+    qa_pairs: number;
+    training_runs: number;
+    fine_tuned_models: number;
+    chat_sessions: number;
+    chat_messages: number;
+    bridge_permissions: number;
+    device_artifacts: number;
+};
+
+export type AccountExport = {
+    schema: string;
+    exported_at: string;
+    note: string;
+    user: { id: number; email: string; display_name: string | null; created_at: string | null };
+    datasets: Record<string, unknown>[];
+    training_runs: Record<string, unknown>[];
+    fine_tuned_models: Record<string, unknown>[];
+    chat_sessions: Record<string, unknown>[];
+    bridge_permissions: Record<string, unknown>[];
+    device_artifacts: Record<string, unknown>[];
+    counts: AccountExportCounts;
+};

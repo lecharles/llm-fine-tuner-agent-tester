@@ -3101,3 +3101,37 @@ label.btn:focus-within {
     flex-wrap: wrap;
   }
 }
+
+/* S105: the "Your data" danger zone on Settings — token-driven, so the
+   S101 light/dark/system theme works with zero extra rules. The zone reads
+   as escalation (muted until opened, red-framed panel once the erase flow
+   starts) without shouting on a page you visit to change your name. */
+.danger-zone {
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  padding: 12px 14px;
+  background: var(--surface);
+}
+
+.danger-zone .dz-head {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  font-weight: 600;
+  font-size: 13px;
+  color: var(--danger);
+  margin-bottom: 6px;
+}
+
+.danger-zone.danger-open {
+  border-color: var(--danger);
+  background: var(--danger-tint);
+}
+
+.dz-panel {
+  margin-top: 6px;
+}
+
+.dz-panel .field {
+  max-width: 340px;
+}

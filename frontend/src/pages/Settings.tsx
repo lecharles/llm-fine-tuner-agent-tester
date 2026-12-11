@@ -1,11 +1,14 @@
 import { useEffect, useState } from "react";
-import { Link } from "react-router-dom";
+import { Link, useNavigate } from "react-router-dom";
 import {
-    Cable, Clock3, HelpCircle, KeyRound, Save, Settings as SettingsIcon, ShieldCheck,
+    Cable, Clock3, Download, HelpCircle, KeyRound, Save, Settings as SettingsIcon,
+    ShieldCheck, TriangleAlert,
 } from "lucide-react";
-import { apiFetch } from "../api";
+import { apiFetch, clearToken } from "../api";
 import ConfirmDialog from "../components/ConfirmDialog";
-import type { BridgePermission, PasswordChangeResult, SessionInfo } from "../types";
+import type {
+    AccountExport, BridgePermission, PasswordChangeResult, SessionInfo,
+} from "../types";
 
 // S64 — the Settings page: the account things that had no home. Display
 // name and password live here (email stays read-only: it IS the login key,
@@ -35,6 +38,7 @@ const MODE_META: Record<SessionInfo["mode"], { label: string; badge: string }> =
 };
 
 export default function Settings() {
+    const navigate = useNavigate();
     const [me, setMe] = useState<Me | null>(null);
     const [session, setSession] = useState<SessionInfo | null>(null);
     const [perms, setPerms] = useState<BridgePermission[]>([]);
@@ -55,6 +59,21 @@ export default function Settings() {
 
     // Bridge revoke.
     const [revokeTarget, setRevokeTarget] = useState<BridgePermission | null>(null);
+
+    // S105: data ownership — the web door for the S104 endpoints. The
+    // export is fetched through apiFetch (JWT attach + 401 handling, one
+    // door like every other call) and written to a file client-side from
+    // the parsed JSON; `exported` only remembers the honest counts for the
+    // "what you got" line. Erase is a two-step: typed password inside an
+    // inline panel, then the shared ConfirmDialog as the final check.
+    const [exportBusy, setExportBusy] = useState(false);
+    const [exportError, setExportError] = useState<string | null>(null);
+    const [exported, setExported] = useState<{ counts: AccountExport["counts"]; at: string } | null>(null);
+    const [dangerOpen, setDangerOpen] = useState(false);
+    const [delPw, setDelPw] = useState("");
+    const [delBusy, setDelBusy] = useState(false);
+    const [delError, setDelError] = useState<string | null>(null);
+    const [eraseDialog, setEraseDialog] = useState(false);
 
     useEffect(() => {
         // One load on mount: /me seeds the form, /session and the bridge
@@ -146,6 +165,56 @@ export default function Settings() {
             await reloadPerms();
         } catch (err) {
             setError(err instanceof Error ? err.message : "Could not revoke");
+        }
+    }
+
+    // S105: download the whole hosted-side story as one JSON file. The
+    // server sets Content-Disposition, but a fetch() download never honours
+    // it — so we build the same filename from exported_at and click an
+    // anchor. Blob + object URL keeps it dependency-free; revoke the URL
+    // immediately after the click (the copy is handed to the browser).
+    async function downloadExport() {
+        setExportBusy(true);
+        setExportError(null);
+        try {
+            const out = await apiFetch<AccountExport>("/auth/export");
+            const stamp = (out.exported_at ?? "").slice(0, 10).replace(/-/g, "");
+            const blob = new Blob([JSON.stringify(out, null, 2)], { type: "application/json" });
+            const url = URL.createObjectURL(blob);
+            const a = document.createElement("a");
+            a.href = url;
+            a.download = `llmtuner-export-${stamp || "data"}.json`;
+            document.body.appendChild(a);
+            a.click();
+            a.remove();
+            URL.revokeObjectURL(url);
+            setExported({ counts: out.counts, at: out.exported_at });
+        } catch (err) {
+            setExportError(err instanceof Error ? err.message : "Could not export the account data");
+        } finally {
+            setExportBusy(false);
+        }
+    }
+
+    function openDanger() {
+        setDangerOpen(true);
+        setDelError(null);
+        setDelPw("");
+    }
+
+    async function doErase() {
+        setEraseDialog(false);
+        setDelBusy(true);
+        setDelError(null);
+        try {
+            await apiFetch("/auth/account", { method: "DELETE", body: { password: delPw } });
+            // The row is gone; the token is now a receipt for nothing.
+            // Clear it and land on the login screen — the honest exit.
+            clearToken();
+            navigate("/login");
+        } catch (err) {
+            setDelError(err instanceof Error ? err.message : "Could not delete the account");
+            setDelBusy(false);
         }
     }
 
@@ -359,6 +428,128 @@ export default function Settings() {
                     <Link to="/bridge">Open the Bridge page</Link> to grant a new device or probe one.
                 </p>
             </div>
+
+            {/* 5 — S105: your data, your exit. The web door for the S104
+                ownership endpoints: everything the hosted side keeps about
+                this account as one JSON file, and the password-confirmed
+                erase. Export works in any mode (local mode just exports
+                from the Mac's own DB); erase is gated on a real account —
+                the server enforces the same rule (403 lanes / 400 local). */}
+            <div className="card train-config" style={{ marginTop: 12 }}>
+                <div className="section-title">
+                    <Download size={14} style={{ verticalAlign: -2 }} /> Your data
+                    <span className="hint" tabIndex={0} aria-label="About the data export">
+                        <HelpCircle size={13} />
+                        <span className="hint-bubble">
+                            The export is everything this server stores about your account: datasets and their
+                            Q&amp;A pairs, training runs, model records, chat transcripts, bridge grants and
+                            artifact pointers. Password hashes and bridge token hashes are never in it, and
+                            model bytes (adapters, fused models, GGUFs) were never uploaded — they live only
+                            on the Mac that trained them.
+                        </span>
+                    </span>
+                </div>
+                <div className="run-meta">
+                    Download a machine-readable copy of your account&rsquo;s hosted data, or close the account.
+                </div>
+                {exportError && <p className="form-error" role="alert">{exportError}</p>}
+                <div className="cell-actions" style={{ marginTop: 10 }}>
+                    <button className="btn btn-ghost btn-sm" onClick={downloadExport} disabled={exportBusy}>
+                        <Download size={13} /> {exportBusy ? "Preparing…" : "Download my data (JSON)"}
+                    </button>
+                </div>
+                {exported && (
+                    <div className="run-meta" role="status" style={{ marginTop: 8 }}>
+                        <ShieldCheck size={12} style={{ verticalAlign: -1 }} /> Saved{" "}
+                        {Object.values(exported.counts).reduce((a, b) => a + b, 0)} hosted rows —{" "}
+                        {exported.counts.datasets} datasets · {exported.counts.qa_pairs} Q&amp;A pairs ·{" "}
+                        {exported.counts.training_runs} runs · {exported.counts.fine_tuned_models} models ·{" "}
+                        {exported.counts.chat_sessions} sessions ({exported.counts.chat_messages} messages) ·{" "}
+                        {exported.counts.bridge_permissions} grants · {exported.counts.device_artifacts} artifacts
+                    </div>
+                )}
+
+                <div className={`danger-zone${dangerOpen ? " danger-open" : ""}`} style={{ marginTop: 14 }}>
+                    <div className="dz-head">
+                        <TriangleAlert size={14} />
+                        <span>Delete account</span>
+                    </div>
+                    {session?.mode === "jwt" && !dangerOpen && (
+                        <>
+                            <div className="run-meta">
+                                Erases the account and every hosted row it owns. Your Mac&rsquo;s trained files
+                                are untouched — export first; they can be re-imported under another account.
+                            </div>
+                            <div className="cell-actions" style={{ marginTop: 8 }}>
+                                <button className="btn btn-danger btn-sm" onClick={openDanger}>
+                                    Delete my account
+                                </button>
+                            </div>
+                        </>
+                    )}
+                    {session?.mode === "jwt" && dangerOpen && (
+                        <div className="dz-panel">
+                            <div className="run-meta">
+                                Type your password to prove a human — not just a token — wants this gone, then
+                                confirm. There is no undo and no recovery.
+                            </div>
+                            {delError && <p className="form-error" role="alert">{delError}</p>}
+                            <div className="field" style={{ marginTop: 8 }}>
+                                <label className="label" htmlFor="del-pw">Password</label>
+                                <input
+                                    id="del-pw"
+                                    className="input"
+                                    type="password"
+                                    autoComplete="current-password"
+                                    value={delPw}
+                                    onChange={(e) => { setDelPw(e.target.value); setDelError(null); }}
+                                />
+                            </div>
+                            <div className="cell-actions">
+                                <button
+                                    className="btn btn-danger btn-sm"
+                                    onClick={() => setEraseDialog(true)}
+                                    disabled={delBusy || delPw === ""}
+                                >
+                                    {delBusy ? "Erasing…" : "Erase my account"}
+                                </button>
+                                <button
+                                    className="btn btn-ghost btn-sm"
+                                    onClick={() => { setDangerOpen(false); setDelPw(""); setDelError(null); }}
+                                    disabled={delBusy}
+                                >
+                                    Cancel
+                                </button>
+                            </div>
+                        </div>
+                    )}
+                    {session && session.mode !== "jwt" && (
+                        <div className="run-meta">
+                            {session.mode === "local" ? (
+                                <>Local mode has no hosted account to delete — your data already lives only on this Mac.</>
+                            ) : (
+                                <>This session is an ops identity (service lane / opaque token), not a person&rsquo;s account — deletion is not offered here.</>
+                            )}
+                        </div>
+                    )}
+                </div>
+            </div>
+
+            <ConfirmDialog
+                open={eraseDialog}
+                title="Erase this account?"
+                confirmLabel="Erase everything"
+                message={
+                    <>
+                        This permanently deletes <strong>{me?.email}</strong> and every hosted row it owns:
+                        datasets and Q&amp;A pairs, training runs, model records, chat sessions and messages,
+                        bridge grants and the device artifact inventory. Trained files on your Mac stay there.
+                        This cannot be undone.
+                    </>
+                }
+                onConfirm={doErase}
+                onCancel={() => setEraseDialog(false)}
+            />
 
             <ConfirmDialog
                 open={revokeTarget !== null}

@@ -74,7 +74,7 @@ live on the user's own machine.
 - [ ] macOS installer: one command or one file that places the local runtime on the user's Mac
 - [ ] Local companion: receives requests from the web app and drives CLI/bash-level training, fuse, export, and local model serving on the user's machine
 - [ ] Opt-in bridge: explicit "Do you accept?" permission before the web app uses the user's hardware, scoped and revocable
-- [ ] Data model split: user memory, models, and training artifacts stay local; the hosted side keeps only account and metadata
+- [x] Data model split: user memory, models, and training artifacts stay local; the hosted side keeps only account and metadata. DONE (S26 drew the split — adapters/fused/GGUF never leave the Mac; S104 made it provable and reversible: `GET /api/auth/export` ships the FULL hosted story as one JSON document (metadata + text only — never password or bridge token hashes) and `DELETE /api/auth/account` (password-confirmed) makes the hosted side forget everything it owns; S105 wired both into Settings → Your data.)
 - [ ] End-to-end fluid path: sign in, dataset, train, export, compare from a fresh install without touching a terminal
 
 ### Frontend (React, TypeScript, Vite) — DONE (unstyled golden path)
