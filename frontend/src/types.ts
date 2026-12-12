@@ -375,6 +375,19 @@ export type AccountExportCounts = {
     device_artifacts: number;
 };
 
+// S106: mirrors GET /api/fine-tuned-models/{id}/modelfile (S62). One shape for
+// both answers: has_gguf=true carries the rendered Modelfile + the exact
+// create command; has_gguf=false carries the honest hint instead (the GGUF
+// conversion hasn't happened yet on that machine — S26 bytes stay local).
+export type Modelfile = {
+    ollama_tag: string;
+    has_gguf: boolean;
+    modelfile: string | null;
+    source: string;
+    hint: string | null;
+    create_command: string | null;
+};
+
 export type AccountExport = {
     schema: string;
     exported_at: string;

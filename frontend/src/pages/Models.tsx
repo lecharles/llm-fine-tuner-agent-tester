@@ -4,6 +4,7 @@ import { Box } from "lucide-react";
 import { apiFetch } from "../api";
 import { displayStatus } from "../statusText";
 import ShareToggle, { type Visibility } from "../components/ShareToggle";
+import ServePanel from "../components/ServePanel";
 import VuMeter from "../components/VuMeter";
 import EmptyState from "../components/EmptyState";
 import type { FineTunedModel } from "../types";
@@ -21,6 +22,9 @@ export default function Models() {
     const [models, setModels] = useState<FineTunedModel[]>([]);
     const [loading, setLoading] = useState(true);
     const [error, setError] = useState<string | null>(null);
+    // S106: one serve panel open at a time — these are long text blocks, and
+    // a gallery of half-read Modelfiles helps nobody.
+    const [serveId, setServeId] = useState<number | null>(null);
 
     useEffect(() => {
         apiFetch<FineTunedModel[]>("/fine-tuned-models")
@@ -95,6 +99,12 @@ export default function Models() {
                                 {m.format && <span>format <b>{m.format}</b></span>}
                                 <span>created <b>{new Date(m.created_at).toLocaleDateString(undefined, { month: "short", day: "numeric" })}</b></span>
                             </div>
+                            {/* S106: the serve card — S62 modelfile + ollama create command */}
+                            <ServePanel
+                                modelId={m.id}
+                                open={serveId === m.id}
+                                onToggle={() => setServeId(serveId === m.id ? null : m.id)}
+                            />
                         </div>
                     ))}
                 </div>

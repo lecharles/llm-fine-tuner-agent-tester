@@ -3135,3 +3135,145 @@ label.btn:focus-within {
 .dz-panel .field {
   max-width: 340px;
 }
+
+/* ---------- S106: Serve panel (the S62 modelfile, in the browser) ---------- */
+
+.serve {
+  margin-top: 13px;
+}
+
+.serve-toggle {
+  color: var(--text-muted);
+}
+
+.serve-toggle:hover {
+  color: var(--text);
+}
+
+.serve-body {
+  margin-top: 10px;
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  background: var(--bg);
+  padding: 14px 16px;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.serve-busy {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  color: var(--text-muted);
+  font-size: 13px;
+  margin: 0;
+}
+
+.serve-row {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 12px;
+}
+
+.serve-quant-label {
+  margin: 0;
+}
+
+.serve-quant {
+  width: auto;
+  padding: 5px 10px;
+  font-size: 12.5px;
+}
+
+.serve-tag {
+  margin-left: auto;
+  font-family: var(--font-mono);
+  font-size: 12px;
+  color: var(--text-muted);
+}
+
+.serve-tag b {
+  color: var(--primary);
+  font-weight: 500;
+}
+
+.serve-file-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+}
+
+.serve-file-name {
+  font-family: var(--font-mono);
+  font-size: 12px;
+  color: var(--text-muted);
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+}
+
+.serve-code {
+  margin: 0;
+  padding: 12px 14px;
+  border-radius: 8px;
+  border: 1px solid var(--border);
+  background: var(--surface);
+  font-family: var(--font-mono);
+  font-size: 12.5px;
+  line-height: 1.55;
+  color: var(--text);
+  white-space: pre-wrap;
+  word-break: break-all;
+  overflow: hidden;
+}
+
+/* The no-GGUF hint is prose with embedded commands — softer framing than
+   a rendered file, so it reads as guidance, not as an artifact. */
+.serve-hint {
+  color: var(--text-muted);
+  font-size: 13px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.serve-hint p {
+  margin: 0;
+}
+
+.serve-code-plain {
+  color: var(--text-muted);
+  font-size: 12px;
+}
+
+.serve-cmd {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  border: 1px dashed var(--border);
+  border-radius: 8px;
+  padding: 9px 12px;
+}
+
+.serve-cmd code {
+  font-family: var(--font-mono);
+  font-size: 12.5px;
+  color: var(--success);
+  word-break: break-all;
+}
+
+.serve-foot {
+  margin: 0;
+  font-size: 12px;
+  color: var(--text-muted);
+}
+
+.serve-foot code {
+  font-family: var(--font-mono);
+  font-size: 11.5px;
+  color: var(--text);
+}
+

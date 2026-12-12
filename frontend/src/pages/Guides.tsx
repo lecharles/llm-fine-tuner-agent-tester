@@ -252,6 +252,15 @@ export default function Guides() {
                                 Ollama model any tool can reach.
                             </li>
                             <li>
+                                <strong>Or preview it in the browser first</strong>: every card on the{" "}
+                                <strong>Models</strong> page has a <em>Serve</em> panel (S106) — the
+                                exact Modelfile for that row with an optional import-time quantize,
+                                copy buttons for the file and the <code>ollama create</code> line, and
+                                the honest next-step hint when the GGUF conversion hasn't happened yet.
+                                The panel renders text only — the create command still runs on the
+                                Mac that owns the bytes.
+                            </li>
+                            <li>
                                 <strong>Adapters and artifacts stay on the machine that trained them.</strong>{" "}
                                 The hosted site stores account + metadata only — that's the S26 rule, and
                                 it's why Models shows pointers, not bytes.
