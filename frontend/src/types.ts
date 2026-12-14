@@ -401,3 +401,16 @@ export type AccountExport = {
     device_artifacts: Record<string, unknown>[];
     counts: AccountExportCounts;
 };
+// S107: prune the shelf — one report shape for every destructive cascade.
+// Returned by DELETE with ?dry_run=true (preview, writes nothing) and by the
+// committed call; the UI confirms with exactly these numbers (S56 pattern).
+export type PruneResult = {
+    kind: "training_run" | "fine_tuned_model" | "chat_session";
+    id: number;
+    dry_run: boolean;
+    models_deleted: number;
+    sessions_deleted: number;
+    messages_deleted: number;
+    // Run prunes only: absent | present | removed | failed. null otherwise.
+    workspace: string | null;
+};

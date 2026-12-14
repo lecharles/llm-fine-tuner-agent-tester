@@ -1,12 +1,14 @@
 import { useEffect, useState } from "react";
+import type { ReactNode } from "react";
 import { Link } from "react-router-dom";
-import { History as HistoryIcon, HelpCircle, X } from "lucide-react";
+import { History as HistoryIcon, HelpCircle, Trash2, X } from "lucide-react";
 import { apiFetch } from "../api";
 import { displayStatus } from "../statusText";
 import LossChart from "../components/LossChart";
 import VuMeter from "../components/VuMeter";
 import EmptyState from "../components/EmptyState";
-import type { LossPoint, TrainingRun, TrainingRunHistory } from "../types";
+import ConfirmDialog from "../components/ConfirmDialog";
+import type { LossPoint, PruneResult, TrainingRun, TrainingRunHistory } from "../types";
 
 // S36 (#36): run history 2 — the history page. The list comes from the S35
 // endpoint GET /api/training-runs/history (dataset, base model, iters, final
@@ -27,10 +29,79 @@ const shortModel = (m: string) => m.split("/").pop() ?? m;
 const fmtDate = (iso: string) =>
     new Date(iso).toLocaleDateString(undefined, { month: "short", day: "numeric", hour: "2-digit", minute: "2-digit" });
 
+// S107: the confirm copy is built from the server's dry_run counts (S56
+// discipline: preview every cascade with the exact numbers the commit will
+// report — never delete behind a vague "are you sure?").
+function pruneMessage(p: PruneResult): ReactNode {
+    const parts: string[] = [
+        `Forgets run #${p.id}'s record. Your datasets stay.`,
+    ];
+    if (p.models_deleted > 0 || p.sessions_deleted > 0) {
+        const chain = [];
+        if (p.models_deleted > 0) chain.push(`${p.models_deleted} fused model record${p.models_deleted === 1 ? "" : "s"} it produced`);
+        if (p.sessions_deleted > 0) chain.push(`${p.sessions_deleted} compare session${p.sessions_deleted === 1 ? "" : "s"} (${p.messages_deleted} message${p.messages_deleted === 1 ? "" : "s"})`);
+        parts.push(`Also prunes: ${chain.join(" and ")}.`);
+    }
+    if (p.workspace === "present") {
+        parts.push("This machine still holds the run's training folder (data, adapters, log) — it is deleted with the run.");
+    } else if (p.workspace === "absent") {
+        parts.push("No training folder for it exists on this machine.");
+    }
+    parts.push("This cannot be undone.");
+    return parts.join(" ");
+}
+
 export default function History() {
     const [rows, setRows] = useState<TrainingRunHistory[]>([]);
     const [loading, setLoading] = useState(true);
     const [error, setError] = useState<string | null>(null);
+
+    // S107: prune flow state — target row, dry_run preview once it lands,
+    // and an honest post-delete status line.
+    const [pruneTarget, setPruneTarget] = useState<TrainingRunHistory | null>(null);
+    const [prunePreview, setPrunePreview] = useState<PruneResult | null>(null);
+    const [pruneNote, setPruneNote] = useState<string | null>(null);
+
+    async function askPrune(run: TrainingRunHistory) {
+        setPruneTarget(run);
+        setPrunePreview(null);
+        try {
+            const p = await apiFetch<PruneResult>(`/training-runs/${run.id}?dry_run=true`, { method: "DELETE" });
+            setPrunePreview(p);
+        } catch (e) {
+            // 409 (active run) and friends surface verbatim, inline (S56:
+            // an optional nicety never poisons the page beyond itself).
+            setPruneTarget(null);
+            setError((e as Error).message);
+        }
+    }
+
+    async function confirmPrune() {
+        if (!pruneTarget) return;
+        const id = pruneTarget.id;
+        try {
+            const p = await apiFetch<PruneResult>(`/training-runs/${id}`, { method: "DELETE" });
+            setRows((prev) => prev.filter((r) => r.id !== id));
+            if (selectedId === id) {
+                setSelectedId(null);
+                setDetail(null);
+                setLosses([]);
+            }
+            const extras = [
+                p.models_deleted > 0 ? `${p.models_deleted} model record${p.models_deleted === 1 ? "" : "s"}` : "",
+                p.sessions_deleted > 0 ? `${p.sessions_deleted} compare session${p.sessions_deleted === 1 ? "" : "s"}` : "",
+                p.workspace === "removed" ? "training folder" : "",
+            ].filter(Boolean);
+            setPruneNote(
+                `Run #${id} pruned${extras.length ? ` — with ${extras.join(", ")} — ` : " — "}${p.messages_deleted} transcript message${p.messages_deleted === 1 ? "" : "s"} removed.`
+            );
+        } catch (e) {
+            setError((e as Error).message);
+        } finally {
+            setPruneTarget(null);
+            setPrunePreview(null);
+        }
+    }
 
     const [selectedId, setSelectedId] = useState<number | null>(null);
     const [detail, setDetail] = useState<TrainingRun | null>(null);
@@ -79,6 +150,7 @@ export default function History() {
             <div className="page-sub">Every training run you started, newest first. Pick a run to replay its loss curve and read the log.</div>
 
             {error && <p className="form-error" role="alert">{error}</p>}
+            {pruneNote && <p className="run-explainer-fix" role="status">{pruneNote}</p>}
             {loading && (
                 <p className="hist-loading">Loading runs&hellip; <VuMeter bars={4} /></p>
             )}
@@ -155,6 +227,18 @@ export default function History() {
                                 >
                                     <span className="hist-view-label">View</span>
                                 </button>
+                                {/* S107: only terminal runs prune — the row is
+                                    a shelf entry once the run has ended. */}
+                                {(r.status === "completed" || r.status === "failed") && (
+                                    <button
+                                        className="btn-icon hist-prune"
+                                        onClick={(e) => { e.stopPropagation(); askPrune(r); }}
+                                        aria-label={`Prune run #${r.id} and what it produced`}
+                                        title="Prune this run's record"
+                                    >
+                                        <Trash2 size={14} />
+                                    </button>
+                                )}
                             </div>
                         </div>
                     ))}
@@ -216,6 +300,20 @@ export default function History() {
                         </>
                     )}
                 </div>
+            )}
+
+            {/* S107: the preview-gated confirm — the dialog opens only once
+                the server's dry_run numbers land, so the cascade is always
+                shown with its exact counts. */}
+            {pruneTarget && (
+                <ConfirmDialog
+                    open={prunePreview !== null}
+                    title={`Prune run #${pruneTarget.id}?`}
+                    message={prunePreview ? pruneMessage(prunePreview) : "Checking what depends on this run…"}
+                    confirmLabel="Prune"
+                    onConfirm={confirmPrune}
+                    onCancel={() => { setPruneTarget(null); setPrunePreview(null); }}
+                />
             )}
         </div>
     );

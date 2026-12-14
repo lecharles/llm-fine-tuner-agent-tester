@@ -1,8 +1,9 @@
-from fastapi import APIRouter, Depends, HTTPException, status
+from fastapi import APIRouter, Depends, HTTPException, Query, status
 from sqlalchemy import func
 from sqlalchemy.orm import Session
 
 from database import get_db
+from core import prune as cascade
 from models.chat_session import ChatSession
 from models.chat_message import ChatMessage
 from models.fine_tuned_model import FineTunedModel
@@ -17,6 +18,7 @@ from schemas.chat import (
     RatingUpdate,
     SessionScores,
 )
+from schemas.prune import PruneResult
 from core.security import get_current_user
 from api_agents import (
     hosted_backends,
@@ -443,4 +445,40 @@ def session_scores(
         session_id=session.id,
         total_rated=sum(s.rated for s in ranked),
         scores=ranked,
+    )
+
+
+@router.delete("/{session_id}", response_model=PruneResult)
+def prune_chat_session(
+    session_id: int,
+    dry_run: bool = Query(
+        False, description="count the transcript without deleting anything"
+    ),
+    db: Session = Depends(get_db),
+    current_user: User = Depends(get_current_user),
+):
+    # S107 (Prune the shelf): forget one compare — session row and its whole
+    # transcript (user turns, replies, and the S75 persisted error rows ride
+    # with their session; the S58 ratings die with the messages they scored).
+    # Deliberately NOT lane-gated: a compare session is operational scratch
+    # — lanes legitimately create and clear their own test conversations
+    # (same class as QAPair rows, routers/qa_pair.py), unlike datasets,
+    # runs and models, which are the owner's durable shelf and 403 lanes.
+    # _owned_session already answers a foreign id with the S31 404-no-leak
+    # wording, byte-identical to the ghost id.
+    session = _owned_session(db, session_id, current_user)
+    if dry_run:
+        return PruneResult(
+            kind="chat_session", id=session.id, dry_run=True,
+            models_deleted=0, sessions_deleted=1,
+            messages_deleted=cascade.count_messages(db, [session.id]),
+            workspace=None,
+        )
+    messages = cascade.delete_messages(db, [session.id])
+    db.delete(session)
+    db.commit()
+    return PruneResult(
+        kind="chat_session", id=session_id, dry_run=False,
+        models_deleted=0, sessions_deleted=1,
+        messages_deleted=messages, workspace=None,
     )

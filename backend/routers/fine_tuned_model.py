@@ -4,12 +4,14 @@ from sqlalchemy.orm import Session
 from database import get_db
 from models.fine_tuned_model import FineTunedModel
 from models.user import User
+from core import prune as cascade
+from core.security import get_current_user, is_service_lane
 from schemas.fine_tuned_model import (
     FineTunedModelOut,
     ModelVisibilityUpdate,
     ModelfileOut,
 )
-from core.security import get_current_user
+from schemas.prune import PruneResult
 from training.modelfile import (
     KNOWN_QUANTIZATIONS,
     NO_GGUF_HINT,
@@ -136,4 +138,60 @@ def read_modelfile(
         source=str(gguf),
         hint=None,
         create_command=f"ollama create {tag} -f Modelfile",
+    )
+
+
+@router.delete("/{model_id}", response_model=PruneResult)
+def prune_fine_tuned_model(
+    model_id: int,
+    dry_run: bool = Query(
+        False, description="compute the cascade counts without deleting anything"
+    ),
+    db: Session = Depends(get_db),
+    current_user: User = Depends(get_current_user),
+):
+    # S107 (Prune the shelf): forget a model record and the compare sessions
+    # anchored on it. The TRAINING RUN stays in History (its provenance row is
+    # not this object; pruning the run is its own honest action and prunes
+    # this record along with it).
+    #
+    # Deleting a PUBLIC row is allowed and is not a library read: this is the
+    # owner's write path, same rule as the visibility PATCH (public ≠
+    # writable, S72). Strangers 404 with the no-leak wording even for a public
+    # model — the row simply does not exist for them.
+    #
+    # S8 lane gate BEFORE the lookup (S72 ordering): a lane's model catalog
+    # is its owner's shelf, not an API surface to clear.
+    if is_service_lane(current_user):
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="Service lanes cannot delete fine-tuned models",
+        )
+    model = (
+        db.query(FineTunedModel)
+        .filter(FineTunedModel.id == model_id, FineTunedModel.user_id == current_user.id)
+        .first()
+    )
+    if model is None:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND, detail="Fine-tuned model not found"
+        )
+
+    session_ids = cascade.sessions_for_models(db, [model.id])
+    if dry_run:
+        return PruneResult(
+            kind="fine_tuned_model", id=model.id, dry_run=True,
+            models_deleted=1, sessions_deleted=len(session_ids),
+            messages_deleted=cascade.count_messages(db, session_ids),
+            workspace=None,  # the bytes were never the hub's to delete (S26)
+        )
+
+    messages = cascade.delete_messages(db, session_ids)
+    cascade.delete_sessions(db, session_ids)
+    db.delete(model)
+    db.commit()
+    return PruneResult(
+        kind="fine_tuned_model", id=model_id, dry_run=False,
+        models_deleted=1, sessions_deleted=len(session_ids),
+        messages_deleted=messages, workspace=None,
     )

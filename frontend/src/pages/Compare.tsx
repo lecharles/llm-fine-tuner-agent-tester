@@ -1,8 +1,9 @@
 import { useEffect, useRef, useState } from "react";
-import { Send, ThumbsDown, ThumbsUp } from "lucide-react";
+import { Send, ThumbsDown, ThumbsUp, X } from "lucide-react";
 import { apiFetch } from "../api";
 import VuMeter from "../components/VuMeter";
-import type { FineTunedModel, ChatSession, ChatMessage, ChatTurn, SessionScores } from "../types";
+import ConfirmDialog from "../components/ConfirmDialog";
+import type { FineTunedModel, ChatSession, ChatMessage, ChatTurn, PruneResult, SessionScores } from "../types";
 
 // The four always-on compare columns, in display order. The backend tags each
 // assistant reply with one of these model_label values. S13 (#15) adds a
@@ -98,6 +99,51 @@ export default function Compare() {
     // replay was trimmed (the models saw fewer turns than the transcript
     // holds); cleared by any untrimmed send, a new session, or a resume.
     const [trimNote, setTrimNote] = useState<string | null>(null);
+
+    // S107: forget-a-compare flow on the recent chips — same discipline as
+    // the other prunes: dry_run preview, then the confirm carries the exact
+    // transcript numbers, then the chip (and the live view, if it was this
+    // session) go.
+    const [forgetTarget, setForgetTarget] = useState<ChatSession | null>(null);
+    const [forgetPreview, setForgetPreview] = useState<PruneResult | null>(null);
+    const [forgetNote, setForgetNote] = useState<string | null>(null);
+
+    async function askForget(s: ChatSession) {
+        setForgetTarget(s);
+        setForgetPreview(null);
+        try {
+            setForgetPreview(await apiFetch<PruneResult>(`/chat-sessions/${s.id}?dry_run=true`, { method: "DELETE" }));
+        } catch (e) {
+            setForgetTarget(null);
+            setError(e instanceof Error ? e.message : "Failed to check this compare");
+        }
+    }
+
+    async function confirmForget() {
+        if (!forgetTarget) return;
+        const id = forgetTarget.id;
+        try {
+            const p = await apiFetch<PruneResult>(`/chat-sessions/${id}`, { method: "DELETE" });
+            setSessions((prev) => prev.filter((x) => x.id !== id));
+            if (sessionRef.current === id) {
+                // The live transcript was this session — it is gone now, so the
+                // screen resets to a fresh setup (next send creates a new
+                // session, exactly like opening Compare cold).
+                sessionRef.current = null;
+                sessionSetupRef.current = null;
+                setSession(null);
+                setMessages([]);
+                setScores(null);
+                setTrimNote(null);
+            }
+            setForgetNote(`Forgot Compare #${id} and its ${p.messages_deleted} message${p.messages_deleted === 1 ? "" : "s"}.`);
+        } catch (e) {
+            setError(e instanceof Error ? e.message : "Failed to forget this compare");
+        } finally {
+            setForgetTarget(null);
+            setForgetPreview(null);
+        }
+    }
 
     // The session id lives in a ref: it persists across renders and we read it
     // synchronously inside the send handler. null means "no session yet".
@@ -354,25 +400,40 @@ export default function Compare() {
                         const name = models.find((m) => m.id === s.fine_tuned_model_id)?.name;
                         const active = session !== null && session.id === s.id;
                         return (
-                            <button
-                                key={s.id}
-                                type="button"
-                                className={`cs-chip${active ? " on" : ""}`}
-                                onClick={() => resumeSession(s)}
-                                disabled={sending || resuming}
-                                aria-pressed={active}
-                                title={name
-                                    ? `Resume this compare — ${sessionPicks(s)}`
-                                    : "This compare's fine-tuned model was deleted — history loads read-only"}
-                            >
-                                <span className="cs-model">{name ?? "deleted model"}</span>
-                                <span className="cs-picks">{sessionPicks(s)}</span>
-                                <span className="cs-meta">{s.message_count ?? 0} msgs · {timeAgo(s.created_at)}</span>
-                            </button>
+                            // S107: the chip is wrapped (a button cannot nest
+                            // a button) so every remembered compare carries
+                            // its own forget ✕ beside the resume action.
+                            <span className="cs-wrap" key={s.id}>
+                                <button
+                                    type="button"
+                                    className={`cs-chip${active ? " on" : ""}`}
+                                    onClick={() => resumeSession(s)}
+                                    disabled={sending || resuming}
+                                    aria-pressed={active}
+                                    title={name
+                                        ? `Resume this compare — ${sessionPicks(s)}`
+                                        : "This compare's fine-tuned model was deleted — history loads read-only"}
+                                >
+                                    <span className="cs-model">{name ?? "deleted model"}</span>
+                                    <span className="cs-picks">{sessionPicks(s)}</span>
+                                    <span className="cs-meta">{s.message_count ?? 0} msgs · {timeAgo(s.created_at)}</span>
+                                </button>
+                                <button
+                                    type="button"
+                                    className="cs-forget"
+                                    onClick={() => askForget(s)}
+                                    disabled={sending || resuming}
+                                    aria-label={`Forget compare #${s.id}`}
+                                    title="Forget this compare (transcript deleted)"
+                                >
+                                    <X size={11} />
+                                </button>
+                            </span>
                         );
                     })}
                 </div>
             )}
+            {forgetNote && <p className="run-explainer-fix" role="status">{forgetNote}</p>}
 
             {/* S98: the live session's identity line — stored picks first, and
                 honest flags for the two states that used to be invisible:
@@ -542,6 +603,24 @@ export default function Compare() {
                     <Send size={16} /> {sending ? "Asking…" : resuming ? "Loading…" : "Send"}
                 </button>
             </form>
+
+            {/* S107: the preview-gated confirm for forgetting a compare —
+                opens only once the dry_run counts land (S56 discipline:
+                never delete behind a vague "are you sure?"). */}
+            {forgetTarget && (
+                <ConfirmDialog
+                    open={forgetPreview !== null}
+                    title={`Forget compare #${forgetTarget.id}?`}
+                    message={
+                        forgetPreview
+                            ? `Forgets this transcript: ${forgetPreview.messages_deleted} message${forgetPreview.messages_deleted === 1 ? "" : "s"} (including failed ⚠ rows and the S58 ratings on them). The compared models themselves stay. This cannot be undone.`
+                            : "Checking how long this transcript is…"
+                    }
+                    confirmLabel="Forget"
+                    onConfirm={confirmForget}
+                    onCancel={() => { setForgetTarget(null); setForgetPreview(null); }}
+                />
+            )}
         </div>
     );
 }

@@ -1473,6 +1473,45 @@ button {
   background: var(--primary-tint);
 }
 
+/* S107: a remembered compare carries its own forget ✕, so the chip is
+   wrapped (a button cannot nest a button) and ✕ hugs its right edge. */
+.cs-wrap {
+  position: relative;
+  display: inline-flex;
+}
+
+.cs-forget {
+  position: absolute;
+  top: 2px;
+  right: 2px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 16px;
+  height: 16px;
+  padding: 0;
+  border: none;
+  border-radius: 4px;
+  background: none;
+  color: var(--text-muted);
+  cursor: pointer;
+  opacity: 0;
+}
+
+.cs-wrap:hover .cs-forget,
+.cs-wrap:focus-within .cs-forget {
+  opacity: 1;
+}
+
+.cs-forget:hover:not(:disabled) {
+  color: var(--danger);
+  background: var(--danger-tint);
+}
+
+.cs-forget:disabled {
+  cursor: default;
+}
+
 .cs-model {
   font-size: 11.5px;
   font-weight: 500;
@@ -2504,6 +2543,23 @@ label.btn:focus-within {
 .hist-view-label {
   font-size: 12px;
   font-weight: 600;
+}
+
+/* S107: the per-row prune affordance on terminal runs — quiet until
+   touched, honest red on intent (same danger tokens as Models). */
+.hist-prune {
+  opacity: 0;
+  transition: opacity 0.12s ease;
+}
+
+.hist-row:hover .hist-prune,
+.hist-prune:focus-visible {
+  opacity: 1;
+}
+
+.hist-prune:hover:not(:disabled) {
+  color: var(--danger);
+  background: var(--danger-tint);
 }
 
 .hist-loading {

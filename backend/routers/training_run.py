@@ -1,11 +1,15 @@
-from fastapi import APIRouter, BackgroundTasks, Depends, HTTPException, status
+import shutil
+
+from fastapi import APIRouter, BackgroundTasks, Depends, HTTPException, Query, status
 from sqlalchemy.orm import Session
 
+from core import prune as cascade
 from database import get_db
 from models.dataset import Dataset
 from models.qa_pair import QAPair
 from models.training_run import TrainingRun
 from models.user import User
+from schemas.prune import PruneResult
 from schemas.training_run import (
     ErrorExplanationOut,
     ExplainedEntryOut,
@@ -16,13 +20,13 @@ from schemas.training_run import (
     TrainingRunHistoryOut,
     TrainingRunOut,
 )
-from core.security import get_current_user
+from core.security import get_current_user, is_service_lane
 from training.explainer import _GENERIC, explain_error
 from training.explainer_llm import explain_with_llm
 from training.losses import read_losses
 from training.models import CATALOG, DEFAULT_REPO, is_supported, normalize_repo, supported_list
 from training.preflight import mlx_training_available
-from training.runner import run_training
+from training.runner import run_dir_for, run_training
 
 router = APIRouter(prefix="/api/training-runs", tags=["training-runs"])
 
@@ -318,4 +322,90 @@ def explain_run_with_llm(
             entries.append(ExplainedEntryOut(**e, source="llm"))
     return ExplainLlmOut(
         entries=entries, llm_used=llm["llm_used"], cached=llm["cached"], error=llm["error"]
+    )
+
+
+@router.delete("/{run_id}", response_model=PruneResult)
+def prune_training_run(
+    run_id: int,
+    dry_run: bool = Query(
+        False, description="compute the cascade counts without deleting anything"
+    ),
+    db: Session = Depends(get_db),
+    current_user: User = Depends(get_current_user),
+):
+    # S107 (Prune the shelf): forget a finished run's record — and honestly
+    # take with it everything that only existed because of it. Datasets stay
+    # (they predate the run and cost the user effort); anything downstream of
+    # the run (its fused model record, the compare sessions anchored on that
+    # model, their transcripts) goes, reported through the same S56 dry_run
+    # preview the UI uses to confirm every cascade before it happens.
+    #
+    # S8 lane gate, BEFORE the lookup (S72 pinned this ordering): lanes may
+    # read/create/queue, never prune the catalog. A 403 on a nonexistent id
+    # is the gate speaking, not the row.
+    if is_service_lane(current_user):
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="Service lanes cannot delete training runs",
+        )
+    run = (
+        db.query(TrainingRun)
+        .filter(TrainingRun.id == run_id, TrainingRun.user_id == current_user.id)
+        .first()
+    )
+    if run is None:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Training run not found")
+
+    # Only terminal runs prune. Deleting an active row would strand the
+    # background task that still writes status/error onto it (and S59's
+    # per-user serialization counts on queued/running rows existing); wait
+    # for the run to finish, then prune the shelf like any other.
+    if run.status in ACTIVE_STATUSES:
+        raise HTTPException(
+            status_code=status.HTTP_409_CONFLICT,
+            detail=(
+                f"Run {run.id} is {run.status} — only finished or failed runs "
+                "can be pruned. Wait for it to end."
+            ),
+        )
+
+    model_rows = cascade.models_of_run(db, run.id)
+    model_ids = [m.id for m in model_rows]
+    session_ids = cascade.sessions_for_models(db, model_ids)
+    if dry_run:
+        # Zero writes, identical numbers (S56 rule).
+        messages = cascade.count_messages(db, session_ids)
+        workspace = "present" if run_dir_for(run.id).exists() else "absent"
+        return PruneResult(
+            kind="training_run", id=run.id, dry_run=True,
+            models_deleted=len(model_rows), sessions_deleted=len(session_ids),
+            messages_deleted=messages, workspace=workspace,
+        )
+
+    messages = cascade.delete_messages(db, session_ids)
+    cascade.delete_sessions(db, session_ids)
+    for model in model_rows:
+        db.delete(model)
+    db.delete(run)
+    db.commit()
+
+    # The per-run workspace (data/, adapters/, train.log) lives only on the
+    # machine that trained — on the hosted box this dir simply does not
+    # exist (S26). Best-effort: the record is already gone, and an undeletable
+    # folder is reported, never hidden ("failed" keeps disk truth visible).
+    workspace_path = run_dir_for(run.id)
+    if not workspace_path.exists():
+        workspace = "absent"
+    else:
+        try:
+            shutil.rmtree(workspace_path)
+            workspace = "removed"
+        except OSError:
+            workspace = "failed"
+
+    return PruneResult(
+        kind="training_run", id=run.id, dry_run=False,
+        models_deleted=len(model_rows), sessions_deleted=len(session_ids),
+        messages_deleted=messages, workspace=workspace,
     )
