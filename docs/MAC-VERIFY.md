@@ -1,12 +1,15 @@
-# MAC-VERIFY — the 16 pending Mac verification slices
+# MAC-VERIFY — the 18 pending Mac verification slices
 
 S45 retro logged "10-slice Mac verify debt"; the board has since absorbed
 five more pending slices (S49, S50 — DONE with Mac-verify recipes in the
 November ledger — plus the S2 `llmtuner app` recipe this S63 checkpoint adds,
 the S62 `serve` lane, and the S73 docs-v3 walkthrough — run DEMO v3
 Scripts A–C verbatim on the Mac and file any doc/behavior divergence),
-and row 16 was added at the S74 month close (v0.2.0-rc surfaces check —
-rides the same Mac session, ~2 minutes).
+row 16 was added at the S74 month close (v0.2.0-rc surfaces check —
+rides the same Mac session, ~2 minutes), and S108 synced the last two
+drift catches: **rows 17–18 (S103 model families, S107 prune the shelf)**
+shipped December slices whose numbered Mac recipes lived ONLY in their
+ledger rows — the exact staleness class S63 was invented to kill.
 Every slice below is marked **DONE (Mac verify
 pending)** (or `CODED — AWAIT MAC VERIFY`) in the ledger — code shipped and
 VPS-verified, but the Apple-Silicon half has never been run. This doc turns
@@ -36,6 +39,8 @@ where possible; `git log --grep <slice>` for full context.
 | 14 | S62 — `llmtuner serve` | Modelfile gen + offline smoke → real `ollama create` + `ollama list` confirm | S62 (row) | ☐ |
 | 15 | S73 — docs v3 walkthrough | DEMO v3 Scripts A–C verbatim (seed, ratings, serve confirm, bridge handoff, palette) — doc claims must match the running app | S73 (row) | ☐ |
 | 16 | S74 — v0.2.0-rc surfaces | version lockstep on the Mac install + `llmtuner --version` + search live on the VPS half of Script C (palette must now return results, not 404) | S74 (row) | ☐ |
+| 17 | S103 — model families | Train page 7-row catalog beyond Llama: Qwen2.5 + Gemma 3 train → fuse (bf16 twin) → compare fan-out + catalog gate negative | S103 (`docs/COMMIT-TRAIN-DECEMBER.md` row) | ☐ |
+| 18 | S107 — prune the shelf | DELETE cascade on real Mac artifacts: run prune REMOVES `backend/_training_runs/<id>/`, model prune keeps the history row, compare ✕ resets the live view | S107 (row) | ☐ |
 
 Also carry over from S45 (`2697a48`): `git tag --list 'v0.1*'` shows v0.1.0 +
 v0.1.1, and `v0.1.1` resolves to the month-close commit. Fold into #4 below.
@@ -324,10 +329,70 @@ Rides #15's session — this is the release-side tick, ~2 minutes.
 4. Walk `docs/RELEASE-v0.2.0-rc.md` "What shipped" — any row whose claim
    you can already disprove on this Mac (e.g. serve confirm, palette, seed
    badge) is a finding; otherwise reply "rc surfaces ok" and the GA gate
-   (board 16/16) is purely the remaining recipe ticks.
+   (board 18/18) is purely the remaining recipe ticks.
 Expect: 401 (not 404) unauthenticated on `/api/search`, `0.2.0` everywhere,
 tag resolves. This row exists because "version lockstep" was only a comment
 until S74 made it a test — verifying it on the Mac closes the -rc→GA loop.
+
+## 17. S103 — model families (`docs/COMMIT-TRAIN-DECEMBER.md` S103 row)
+
+Rides the #4/#14 session (needs `llmtuner up` + disk for two small twins —
+Qwen2.5 0.5B ≈ 1 GB, Gemma 3 1B ≈ 2 GB). On the Mac, `git pull --ff-only`
+and restart so the new backend + catalog serve, then:
+
+1. Train → the Base-model select shows **7 rows** across 3 families
+   (`Llama 3.2 1B/3B · Qwen2.5 0.5B/1.5B/3B · Gemma 3 1B/4B`), each row
+   carrying params + approx disk; the family note renders under the select.
+   A select with only Llama rows means the app predates the catalog.
+2. Pick **Qwen2.5 0.5B** + the starter demo (S71 seed) + iters 20 → start →
+   the run card shows the Qwen repo, loss falls, fuse/export complete. The
+   bf16 twin downloads once — the first Qwen run is slower by that pull
+   (expected, not a hang).
+3. Compare the fused Qwen → the base column must fan out to the Qwen twin
+   (an adapter speaks only to its own base; a broken line-up at the local
+   mlx server IS the finding — log it).
+4. Same for a **Gemma 3 1B** run; findings for both new families back here.
+5. Negative gate on the Mac too:
+   ```bash
+   curl -s -X POST localhost:8000/api/training-runs \
+     -H "Authorization: Bearer $(…local token…)" -H 'Content-Type: application/json' \
+     -d '{"dataset_id":1,"base_model":"mlx-community/Nonexistent-9B-4bit"}'
+   ```
+   Expect `{"detail":"Unknown base model 'mlx-community/Nonexistent-9B-4bit'.
+   Pick one from the catalog: …"}` — a 425 here means the app predates the
+   catalog (start the fresh build first).
+
+## 18. S107 — prune the shelf (`docs/COMMIT-TRAIN-DECEMBER.md` S107 row)
+
+**Run this row LAST** — it deletes real artifacts, so only after the #14
+serve and #15 walkthrough ticks are done with those runs. On the Mac with
+local training history:
+
+1. `llmtuner up` → History → hover a **completed** run → 🗑 → the dialog
+   must list the fused model record + compare sessions with EXACT counts
+   (dry_run preview, S56 discipline) and the line "This machine still
+   holds the run's training folder (data, adapters, log) — it is deleted
+   with the run."
+2. Confirm → check the disk truth:
+   ```bash
+   ls backend/_training_runs/<id>
+   ```
+   Expect `No such file or directory` (workspace "removed"). The row
+   vanishes from History; the status line reports the transcript counts.
+3. Models → 🗑 a model record → the dialog states the run **stays** in
+   history and the weights note is present → after Forget the card is gone
+   but the History row survives (pruning a record is not pruning its
+   provenance).
+4. Compare → resume an old session → ✕ on its chip → confirm with message
+   count → transcript resets to a fresh setup, the chip disappears, the
+   compared models are untouched.
+5. Keyboard half (S90 spirit): Tab to a chip → the ✕ becomes visible on
+   focus (`:focus-within`), and every destructive button is reachable +
+   labelled (`aria-label`) without a mouse.
+Expect: cascade counts in dialog == status line after; no orphan
+Models/Compare entries pointing at pruned rows; `backend/_training_runs/`
+loses only the pruned ids. Findings → this row; VPS half (workspace
+"absent") is provable at :8090 without the Mac.
 
 ---
 
@@ -336,8 +401,11 @@ the same sitting (needs only `llmtuner up`); 4 is the big E2E; 15 rides 4
 (it IS Scripts A–C run from the v3 docs, so do it after 12 → 13 → 14 —
 the palette half is no longer expected-fail: the S74 mount fix shipped and
 the VPS was restarted at close); 16 rides 15 (two minutes inside the same
-session); 5 is best on
+session); 17 rides 4/14 (same `llmtuner up` session — it trains through the
+same machinery, ~10 min of training wait); 5 is best on
 a clean machine or disposable user; 6–8 build on each other (installed
 runtime → companion → bridge → artifacts) and 12 → 13 chain straight off 6–8
 (same grant, then train); 14 rides any completed S50-era run's fused dir +
-a local Ollama; 9–10 are spike-only and don't block the v0.2 core.
+a local Ollama; **18 runs dead last — it deletes training folders, so every
+artifact-reading row (4, 14, 15, 17) must be ticked first**; 9–10 are
+spike-only and don't block the v0.2 core.
