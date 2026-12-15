@@ -182,7 +182,9 @@ export default function Guides() {
                         <p>
                             Runs are <strong>serialized per user</strong>: one active run at a time —
                             a second start is refused until the first finishes, and the refusal names
-                            the run in the way. Every finished run keeps its log;{" "}
+                            the run in the way (with a button that walks you to it). A queued run
+                            shows its <strong>place in line</strong> on the card, so you always know
+                            what you're waiting on. Every finished run keeps its log;{" "}
                             <Link to="/history">History</Link> replays its loss curve without retraining.
                         </p>
                         <Tip>

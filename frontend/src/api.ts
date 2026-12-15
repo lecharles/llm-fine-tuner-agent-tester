@@ -3,7 +3,21 @@
 // path. So we always use relative /api URLs and never hardcode a host.
 
 const BASE = "/api";
-const TOKEN_KEY = "token";
+const TOKEN_KEY="***";
+
+// S109: the one door now says WHICH failure, not just that one happened.
+// ApiError keeps Error's contract (instanceof Error, same .message text every
+// existing catch already prints) and adds .status so a caller can special-
+// case a code — the Train page uses 409 (S59's "one run at a time").
+export class ApiError extends Error {
+    status: number;
+
+    constructor(message: string, status: number) {
+        super(message);
+        this.name = "ApiError";
+        this.status = status;
+    }
+}
 
 // JWT storage. The token lives in localStorage so it survives a page refresh.
 export function getToken(): string | null {
@@ -60,7 +74,7 @@ export async function apiFetch<T>(path: string, options: ApiOptions = {}): Promi
     if (!response.ok) {
         // FastAPI sends errors as { detail: "..." }; surface that when present.
         const err = await response.json().catch(() => null);
-        throw new Error(err?.detail ?? `Request failed: ${response.status}`);
+        throw new ApiError(err?.detail ?? `Request failed: ${response.status}`, response.status);
     }
 
     // 204 No Content (e.g. after a delete) has no body to parse.
@@ -105,7 +119,7 @@ export async function apiUpload<T>(path: string, file: File): Promise<T> {
     }
     if (!response.ok) {
         const err = await response.json().catch(() => null);
-        throw new Error(err?.detail ?? `Upload failed: ${response.status}`);
+        throw new ApiError(err?.detail ?? `Upload failed: ${response.status}`, response.status);
     }
     return response.json() as Promise<T>;
 }
@@ -132,7 +146,7 @@ export async function apiDownload(path: string, fallback: string): Promise<void>
     }
     if (!response.ok) {
         const err = await response.json().catch(() => null);
-        throw new Error(err?.detail ?? `Download failed: ${response.status}`);
+        throw new ApiError(err?.detail ?? `Download failed: ${response.status}`, response.status);
     }
 
     const blob = await response.blob();

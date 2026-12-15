@@ -194,7 +194,9 @@ export default function History() {
                                 <HelpCircle size={13} />
                                 <span className="hint-bubble">
                                     Runs serialize per user: while one of your runs is queued or running, a
-                                    second start is refused until it finishes.
+                                    second start is refused until it finishes. A queued run carries its
+                                    place in line — the Train page shows it, and the refusal card can
+                                    walk you to the run in the way.
                                 </span>
                             </span>
                         </div>
@@ -252,6 +254,14 @@ export default function History() {
                         <span className={`badge ${STATUS_CLASS[selected.status] ?? "badge-neutral"}`}>
                             {displayStatus(selected.status)}
                         </span>
+                        {/* S109: the list row comes from the frozen S35
+                            /history shape; the full run (detail, fetched from
+                            GET /{id}) carries S59's position — surface it. */}
+                        {detail && detail.status === "queued" && detail.queue_position != null && (
+                            <span className="queue-chip" title="Place in line across all active runs — runs serialize, one at a time">
+                                in line · #{detail.queue_position}
+                            </span>
+                        )}
                         <button className="btn-icon hist-close" onClick={() => setSelectedId(null)} aria-label="Close run details">
                             <X size={15} />
                         </button>

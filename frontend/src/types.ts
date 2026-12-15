@@ -36,6 +36,9 @@ export type TrainingRun = {
     lora_rank?: number;    // S33 (#35); absent on runs predating the panel
     lora_alpha?: number;
     status: string; // queued | running | completed | failed
+    // S59 shipped queue_position on every TrainingRunOut; S109 is the web
+    // finally reading it. 1-based FIFO rank while queued; null otherwise.
+    queue_position?: number | null;
     error_message?: string | null; // set when status is failed (#42)
     created_at: string;
     completed_at: string | null;

@@ -951,6 +951,39 @@ button {
   gap: 10px;
 }
 
+/* S109: the queue made visible — S59's FIFO rank on the live run card, and
+   the 409 refusal rendered as a calm note instead of a red error. Token-only,
+   so light/dark/system (S101) both paint it for free. */
+.queue-chip {
+  font-size: 12px;
+  color: var(--text-muted);
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 999px;
+  padding: 2px 10px;
+  white-space: nowrap;
+}
+
+.queue-note {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 14px;
+  flex-wrap: wrap;
+  margin: 14px 0;
+  padding: 10px 14px;
+  background: var(--warning-tint);
+  border: 1px solid var(--warning);
+  border-radius: var(--radius);
+  color: var(--text);
+  font-size: 13.5px;
+}
+
+.queue-note-text {
+  flex: 1;
+  min-width: 240px;
+}
+
 .run-id {
   font-size: 15px;
   font-weight: 500;

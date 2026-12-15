@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import { Play, HelpCircle, SlidersHorizontal, Cable } from "lucide-react";
-import { apiFetch } from "../api";
+import { apiFetch, ApiError } from "../api";
 import { displayStatus } from "../statusText";
 import LossChart from "../components/LossChart";
 import type {
@@ -72,6 +72,12 @@ export default function Train() {
     const [error, setError] = useState<string | null>(null);
     const [starting, setStarting] = useState(false);
     const [attachId, setAttachId] = useState("");
+    // S109: S59's 409 refusal ("one run at a time per user") arrives as an
+    // error the UI used to print raw. It's not a failure — it's the queue
+    // talking. Held apart from `error` so it renders as a calm note whose
+    // button walks you to the run that's actually in the way.
+    const [blockNote, setBlockNote] = useState<string | null>(null);
+    const [blockBusy, setBlockBusy] = useState(false);
 
     // S50: the train handoff — "Train on this Mac" button + live job card.
     const [macPerms, setMacPerms] = useState<BridgePermission[]>([]);
@@ -195,6 +201,7 @@ export default function Train() {
         if (datasetId === "") return;
         setStarting(true);
         setError(null);
+        setBlockNote(null); // S109: a fresh attempt clears the stale refusal
         setLosses([]); // fresh curve for the fresh run
         // S34: validate the learning rate client-side (mirrors the S33 schema
         // bound 0 < lr <= 1) so a typo shows our words, not FastAPI's.
@@ -225,9 +232,40 @@ export default function Train() {
             setRun(created);
             startPolling(created.id); // walk queued -> running -> completed/failed live
         } catch (err) {
-            setError(err instanceof Error ? err.message : "Failed to start run");
+            // S109: S59's serialized-start refusal is state, not failure —
+            // render it as a queue note with a jump to the blocking run.
+            if (err instanceof ApiError && err.status === 409) {
+                setBlockNote(err.message);
+            } else {
+                setError(err instanceof Error ? err.message : "Failed to start run");
+            }
         } finally {
             setStarting(false);
+        }
+    }
+
+    // S109: the refusal named a run in its message; this walks the live card
+    // onto that run (the server's owner-scoped list is the source of truth —
+    // we never parse the message text). If the active run vanished between
+    // the 409 and the click (finished, pruned), degrade to a plain note.
+    async function showBlockingRun() {
+        setBlockBusy(true);
+        try {
+            const runs = await apiFetch<TrainingRun[]>("/training-runs");
+            const active = runs
+                .filter((r) => r.status === "queued" || r.status === "running")
+                .sort((a, b) => a.id - b.id)[0];
+            if (active) {
+                setBlockNote(null);
+                setError(null);
+                startPolling(active.id); // attaches the card + walks the states
+            } else {
+                setBlockNote("The blocking run finished while you were reading — you can start again now.");
+            }
+        } catch (err) {
+            setError(err instanceof Error ? err.message : "Failed to load runs");
+        } finally {
+            setBlockBusy(false);
         }
     }
 
@@ -578,6 +616,20 @@ export default function Train() {
                 </div>
             </form>
 
+            {blockNote && (
+                <div className="queue-note" role="status">
+                    <div className="queue-note-text">{blockNote}</div>
+                    <button
+                        type="button"
+                        className="btn btn-ghost btn-sm"
+                        onClick={showBlockingRun}
+                        disabled={blockBusy}
+                    >
+                        {blockBusy ? "Looking…" : "Show me the run in the way"}
+                    </button>
+                </div>
+            )}
+
             {error && <p className="form-error" role="alert">{error}</p>}
 
             {run && (
@@ -588,6 +640,13 @@ export default function Train() {
                             {run.status === "running" && <span className="pulse-dot" />}
                             {displayStatus(run.status)}
                         </span>
+                        {/* S109: S59's FIFO rank over every active run — the
+                            queued badge now says WHERE, not just WHAT. */}
+                        {run.status === "queued" && run.queue_position != null && (
+                            <span className="queue-chip" title="Place in line across all active runs — runs serialize, one at a time">
+                                in line · #{run.queue_position}
+                            </span>
+                        )}
                     </div>
                     <div className="run-meta">
                         {run.base_model} · {run.method} · {run.iters} iters
