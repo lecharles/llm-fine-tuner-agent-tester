@@ -1,4 +1,4 @@
-# MAC-VERIFY — the 18 pending Mac verification slices
+# MAC-VERIFY — the 19 pending Mac verification slices
 
 S45 retro logged "10-slice Mac verify debt"; the board has since absorbed
 five more pending slices (S49, S50 — DONE with Mac-verify recipes in the
@@ -9,7 +9,10 @@ row 16 was added at the S74 month close (v0.2.0-rc surfaces check —
 rides the same Mac session, ~2 minutes), and S108 synced the last two
 drift catches: **rows 17–18 (S103 model families, S107 prune the shelf)**
 shipped December slices whose numbered Mac recipes lived ONLY in their
-ledger rows — the exact staleness class S63 was invented to kill.
+ledger rows — the exact staleness class S63 was invented to kill. S111
+synced the class again: **row 19 (S110 — the bridge, with memory)** was
+burned as a takeover whose 7 numbered recipes lived only in the December
+ledger.
 Every slice below is marked **DONE (Mac verify
 pending)** (or `CODED — AWAIT MAC VERIFY`) in the ledger — code shipped and
 VPS-verified, but the Apple-Silicon half has never been run. This doc turns
@@ -41,6 +44,7 @@ where possible; `git log --grep <slice>` for full context.
 | 16 | S74 — v0.2.0-rc surfaces | version lockstep on the Mac install + `llmtuner --version` + search live on the VPS half of Script C (palette must now return results, not 404) | S74 (row) | ☐ |
 | 17 | S103 — model families | Train page 7-row catalog beyond Llama: Qwen2.5 + Gemma 3 train → fuse (bf16 twin) → compare fan-out + catalog gate negative | S103 (`docs/COMMIT-TRAIN-DECEMBER.md` row) | ☐ |
 | 18 | S107 — prune the shelf | DELETE cascade on real Mac artifacts: run prune REMOVES `backend/_training_runs/<id>/`, model prune keeps the history row, compare ✕ resets the live view | S107 (row) | ☐ |
+| 19 | S110 — the bridge, with memory | Companion actually SENDS the S26 artifacts report (connect + after train/fuse); Bridge page reads S50's job history (live loss replay) + the pointer ledger, Forget re-upserts on reconnect | S110 (`docs/COMMIT-TRAIN-DECEMBER.md` row) | ☐ |
 
 Also carry over from S45 (`2697a48`): `git tag --list 'v0.1*'` shows v0.1.0 +
 v0.1.1, and `v0.1.1` resolves to the month-close commit. Fold into #4 below.
@@ -329,7 +333,7 @@ Rides #15's session — this is the release-side tick, ~2 minutes.
 4. Walk `docs/RELEASE-v0.2.0-rc.md` "What shipped" — any row whose claim
    you can already disprove on this Mac (e.g. serve confirm, palette, seed
    badge) is a finding; otherwise reply "rc surfaces ok" and the GA gate
-   (board 18/18) is purely the remaining recipe ticks.
+   (board 19/19) is purely the remaining recipe ticks.
 Expect: 401 (not 404) unauthenticated on `/api/search`, `0.2.0` everywhere,
 tag resolves. This row exists because "version lockstep" was only a comment
 until S74 made it a test — verifying it on the Mac closes the -rc→GA loop.
@@ -396,6 +400,46 @@ loses only the pruned ids. Findings → this row; VPS half (workspace
 
 ---
 
+## 19. S110 — the bridge, with memory (`docs/COMMIT-TRAIN-DECEMBER.md` S110 row)
+
+Rides the #12→13 chain (pairing + one Mac train) — after #13 you already
+have the job and the artifacts this row reads back. **Run it BEFORE #18**
+(prune deletes the folders this row inventories). On the Mac:
+
+1. `git pull --ff-only` — no new pip deps (`companion/requirements.txt`
+   unchanged). Restart the companion: `llmtuner companion`
+   (re-pair per #12 only if the token was revoked).
+2. Watch the companion log right after `paired as companion …`:
+   expect `reported N artifact pointer(s) (adapter, trainlog, …)` —
+   the report-on-connect inventory. If `backend/_training_runs/` holds
+   at least one finished run, N > 0.
+3. Web Bridge page → **What lives on your Mac**: one card per reported
+   pointer — kind badge (adapter/trainlog/gguf/fused), human size, base
+   model, `sha 1234567890ab…` ONLY on files ≤ 8 MiB (a big GGUF honestly
+   shows no sha — the bytes are never opened, S26 rule), the device path
+   in mono, and a device online dot.
+4. Train page → **Train on this Mac** (starter demo, 10 iters) → Bridge →
+   **Recent Mac jobs**: the job appears `running` (pulse-dot); open the
+   card → stage events + the loss curve stream in on the 4 s pulse; on
+   finish the badge flips to `completed` with `run #N`.
+5. WITHOUT restarting the companion, the ledger gains that run's
+   adapter+trainlog rows (the train-complete report fired). If you fuse
+   after, a gguf/fused pointer appears too.
+6. **Forget pointer** on one row → ConfirmDialog ("Only the pointer is
+   erased…") → the row vanishes. Restart the companion → the row comes
+   BACK (reconnect inventory re-upsert — a pointer is a report, not the
+   truth; the Mac file was never touched).
+7. Resilience half: kill the hub connection mid-session (stop the VPS
+   process or unplug) — the companion logs at worst
+   `artifact report skipped (…)` and reconnects clean; no traceback, no
+   lost job.
+Expect: `reported N …` line on every connect with work on disk; ledger ==
+disk truth after each train; forget+reconnect round-trips; failure modes
+degrade to log lines. Findings → this row. VPS half (empty ledger state)
+is provable at :8090 without the Mac.
+
+---
+
 Order to run them: 1 → 2 → 3 is one sitting on the repo checkout; 11 fits
 the same sitting (needs only `llmtuner up`); 4 is the big E2E; 15 rides 4
 (it IS Scripts A–C run from the v3 docs, so do it after 12 → 13 → 14 —
@@ -407,5 +451,7 @@ a clean machine or disposable user; 6–8 build on each other (installed
 runtime → companion → bridge → artifacts) and 12 → 13 chain straight off 6–8
 (same grant, then train); 14 rides any completed S50-era run's fused dir +
 a local Ollama; **18 runs dead last — it deletes training folders, so every
-artifact-reading row (4, 14, 15, 17) must be ticked first**; 9–10 are
+artifact-reading row (4, 14, 15, 17, 19) must be ticked first**; 19 rides
+the 12 → 13 chain (pairing + a Mac train produce its job rows and pointers
+in the same sitting); 9–10 are
 spike-only and don't block the v0.2 core.
