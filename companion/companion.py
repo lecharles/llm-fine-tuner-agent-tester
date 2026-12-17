@@ -26,6 +26,8 @@ Protocol (JSON frames, protocol id "llmtuner-companion/0"):
     h->c  {"type":"job","id":...,"kind":"status|train|fuse|export|serve","payload":{...}}
     c->h  {"type":"event","id":...,"stage":...,"detail":...}     (progress, many)
     c->h  {"type":"result","id":...,"ok":bool,"data":{...}}      (exactly one per job)
+    c->h  {"type":"artifacts","items":[...]}   S26 ledger, S110 senders:
+    h->c  {"type":"artifacts_ack","ok":bool,"stored":N,"detail":...}
 """
 
 from __future__ import annotations
@@ -46,12 +48,14 @@ from pathlib import Path
 PROTOCOL = "llmtuner-companion/0"
 REPO = Path(__file__).resolve().parent.parent
 BACKEND_DIR = REPO / "backend"
+RUNS_DIR = BACKEND_DIR / "_training_runs"  # S110: scan target for the artifact manifest
 API_DEFAULT = "http://127.0.0.1:8321"
 OLLAMA_DEFAULT = "http://127.0.0.1:11434"
 TERMINAL_STATUSES = {"completed", "failed"}
 POLL_DEFAULT = 5.0
 TRAIN_DEADLINE_S = 2 * 60 * 60  # two hours is plenty for a 1B LoRA run
 LOSS_CHUNK_POINTS = 80  # S50: loss frames are bounded so the 1 MiB ws cap is never at risk
+SHA_MAX_BYTES = 8 * 1024 * 1024  # S110: only small single files are hashed (a 6 GB fused model never is)
 
 
 def log(msg: str) -> None:
@@ -151,6 +155,101 @@ except Exception:
 """
 
 
+# ---------- S110: the reporting half of the S26 split ----------
+#
+# The hub has accepted `artifacts` frames since S26 (#29) and the Bridge page
+# has read the ledger since this slice — but until now NOTHING ever sent the
+# frame, so the hosted pointer table could only ever be empty. These helpers
+# build the manifest from the local run workspaces: metadata only (names,
+# sizes, a path string). File contents are read only to hash SMALL files;
+# a multi-GB fused model is never opened, let alone uploaded — that is the
+# split rule, not an optimization.
+
+def _dir_size(path: Path) -> int:
+    """Sum of file sizes under `path`. Unreadable entries are skipped —
+    an artifact report is best-effort by design."""
+    total = 0
+    for root, _dirs, files in os.walk(path):
+        for fname in files:
+            try:
+                total += os.path.getsize(os.path.join(root, fname))
+            except OSError:
+                continue
+    return total
+
+
+def _sha_if_small(path: Path) -> str | None:
+    import hashlib
+    try:
+        if path.stat().st_size > SHA_MAX_BYTES:
+            return None
+        h = hashlib.sha256()
+        with open(path, "rb") as fh:
+            for chunk in iter(lambda: fh.read(1 << 20), b""):
+                h.update(chunk)
+        return h.hexdigest()
+    except OSError:
+        return None
+
+
+def scan_artifact_items(runs_dir: Path, run_ids: set[int] | None = None) -> list[dict]:
+    """Metadata manifest for local run workspaces (newest first).
+
+    `run_ids` (when given) restricts the scan to the ids a just-finished job
+    touched — after a train that means the adapter + log + fused/gguf of that
+    run, nothing else. Kinds match the hub's ARTIFACT_KINDS exactly:
+    adapter | fused | gguf | trainlog. A run may report at most one of each
+    kind (the ledger keys on permission+run+kind, so a second row would
+    silently overwrite the first — report the newest GGUF instead).
+    """
+    items: list[dict] = []
+
+    def ptr(path: Path) -> str:
+        return str(path)[:500]  # schema cap; a longer path just clips the display string
+
+    try:
+        entries = [p for p in runs_dir.iterdir() if p.is_dir()]
+    except OSError:
+        return items  # no workspace dir yet: nothing reported, nothing broken
+    for run_dir in sorted(entries, key=lambda p: p.name, reverse=True):
+        try:
+            run_id = int(run_dir.name)
+        except ValueError:
+            continue
+        if run_ids is not None and run_id not in run_ids:
+            continue
+        adapters = run_dir / "adapters"
+        if adapters.is_dir():
+            items.append({"device_run_id": run_id, "kind": "adapter",
+                          "name": f"run-{run_id} adapter",
+                          "size_bytes": _dir_size(adapters),
+                          "device_path": ptr(adapters)})
+        trainlog = run_dir / "train.log"
+        if trainlog.is_file():
+            items.append({"device_run_id": run_id, "kind": "trainlog",
+                          "name": f"run-{run_id} train.log",
+                          "size_bytes": trainlog.stat().st_size,
+                          "sha256": _sha_if_small(trainlog),
+                          "device_path": ptr(trainlog)})
+        fused = run_dir / "fused_model"
+        ggufs = sorted((f for f in (fused.glob("*.gguf") if fused.is_dir() else [])),
+                       key=lambda p: p.name)
+        if fused.is_dir() and any(fused.iterdir()):
+            if ggufs:
+                newest = ggufs[-1]
+                items.append({"device_run_id": run_id, "kind": "gguf",
+                              "name": newest.name[:120],
+                              "size_bytes": newest.stat().st_size,
+                              "sha256": _sha_if_small(newest),
+                              "device_path": ptr(newest)})
+            else:
+                items.append({"device_run_id": run_id, "kind": "fused",
+                              "name": f"run-{run_id} fused",
+                              "size_bytes": _dir_size(fused),
+                              "device_path": ptr(fused)})
+    return items
+
+
 class Companion:
     def __init__(self, hub: str, token: str, name: str, api: str = API_DEFAULT,
                  ollama_base: str = OLLAMA_DEFAULT, *, start_backend: bool = True,
@@ -222,6 +321,13 @@ class Companion:
             log(f"paired as companion {first.get('companion_id', '?')} on "
                 f"{caps['platform']}/{caps['machine']} mlx={caps['mlx_lm']} "
                 f"ollama={caps['ollama']}")
+            # S110: report-on-connect — re-upsert the pointer ledger so a
+            # forgotten row comes back if the file is still here, and sizes
+            # stay honest after later exports. Background task: the job loop
+            # starts without waiting on disk stats.
+            inv = asyncio.create_task(self._report_artifacts(ws))
+            self._tasks.add(inv)
+            inv.add_done_callback(self._tasks.discard)
             async for raw in ws:
                 msg = _maybe_json(raw)
                 if isinstance(msg, dict) and msg.get("type") == "job":
@@ -274,6 +380,22 @@ class Companion:
 
     async def _result(self, ws, job_id: str, ok: bool, data: dict) -> None:
         await self._send(ws, {"type": "result", "id": job_id, "ok": ok, "data": data})
+
+    async def _report_artifacts(self, ws, run_ids: set[int] | None = None) -> None:
+        """S110: send the hub a metadata manifest of what this Mac holds.
+        The frame is fire-and-forget: an ack arrives on the inbound stream and
+        is ignored (like any non-job frame); a failure here must never cost a
+        user their finished job, so everything is swallowed into a log line."""
+        try:
+            items = await asyncio.to_thread(scan_artifact_items, RUNS_DIR, run_ids)
+            items = items[:60]
+            if not items:
+                return
+            await self._send(ws, {"type": "artifacts", "items": items})
+            log(f"reported {len(items)} artifact pointer(s) "
+                f"({', '.join(sorted({i['kind'] for i in items}))})")
+        except Exception as err:  # never poison the session over metadata
+            log(f"artifact report skipped ({type(err).__name__}: {err})")
 
     async def _event(self, ws, job_id: str, stage: str, detail: str = "",
                      data: dict | None = None) -> None:
@@ -401,6 +523,9 @@ class Companion:
                                {"run_id": run_id, "status": status,
                                 "base_model": run.get("base_model"),
                                 "iters": run.get("iters")})
+            # S110: the train just made history on this disk — ship the
+            # pointers so the Bridge page's ledger reflects it immediately.
+            await self._report_artifacts(ws, {run_id})
         else:
             await self._result(ws, job_id, False,
                                {"run_id": run_id, "status": status,
@@ -453,6 +578,8 @@ class Companion:
         if proc.returncode == 0 and "RESULT" in out:
             data = json.loads(out.split("RESULT", 1)[1].strip().splitlines()[0])
             await self._result(ws, job_id, True, {"run_id": run_id, **data})
+            # S110: fused/gguf pointers for the workspace this job produced.
+            await self._report_artifacts(ws, {run_id})
         else:
             tail = (out.split("ERROR", 1)[-1] if "ERROR" in out else proc.stderr) or "no output"
             await self._result(ws, job_id, False,

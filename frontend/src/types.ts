@@ -253,6 +253,25 @@ export type BridgeJobSlim = {
     loss_points: number;
 };
 
+// S26 ledger, S110 reader: GET /api/bridge/artifacts. Pointers only — the
+// bytes never left the device that produced them (device_path is a
+// display-only string the hub never opens).
+export type DeviceArtifact = {
+    id: number;
+    permission_id: number;
+    device_name: string | null;
+    device_online: boolean;
+    device_run_id: number;
+    kind: string; // adapter | fused | gguf | trainlog
+    name: string;
+    base_model: string | null;
+    size_bytes: number | null;
+    sha256: string | null;
+    device_path: string | null;
+    first_reported_at: string | null;
+    last_seen_at: string | null;
+};
+
 // S32 (sharing 2): GET /api/library — read-only view of everything S31 made
 // public. Owner is a display label, never an email or ID.
 export type LibraryDataset = {
