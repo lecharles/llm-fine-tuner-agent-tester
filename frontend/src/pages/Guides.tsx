@@ -189,8 +189,10 @@ export default function Guides() {
                         </p>
                         <Tip>
                             When a run fails, the run card explains it: matched rules first, free and
-                            offline; an <strong>Ask AI</strong> button escalates what the rules didn't
-                            catch. You never have to read a raw traceback to know what to change.
+                            offline; an <strong>Ask AI</strong> button escalates what the rules didn&rsquo;t
+                            catch. The explainer lives on the live card <em>and</em> on every past run
+                            in <Link to="/history">History</Link> — you never have to read a raw
+                            traceback to know what to change.
                         </Tip>
                     </section>
 

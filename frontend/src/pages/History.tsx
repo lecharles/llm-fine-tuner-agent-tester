@@ -5,6 +5,7 @@ import { History as HistoryIcon, HelpCircle, Trash2, X } from "lucide-react";
 import { apiFetch } from "../api";
 import { displayStatus } from "../statusText";
 import LossChart from "../components/LossChart";
+import RunExplainer from "../components/RunExplainer";
 import VuMeter from "../components/VuMeter";
 import EmptyState from "../components/EmptyState";
 import ConfirmDialog from "../components/ConfirmDialog";
@@ -298,7 +299,19 @@ export default function History() {
 
                             <div className="hist-section-title">Log</div>
                             {detail?.error_message ? (
-                                <pre className="run-error">{detail.error_message}</pre>
+                                <>
+                                    <pre className="run-error">{detail.error_message}</pre>
+                                    {/* S112: the explainer History never had.
+                                        The run card on Train explains itself
+                                        live; a run that failed in an earlier
+                                        session used to be raw traceback only.
+                                        Same shared RunExplainer, same two
+                                        run-id-keyed owner-scoped endpoints —
+                                        no second copy, no backend diff. */}
+                                    <RunExplainer
+                                        runId={selected.status === "failed" ? selected.id : null}
+                                    />
+                                </>
                             ) : (
                                 <div className="hist-log-note">
                                     No log text was persisted for this run — the backend stores error text and the
