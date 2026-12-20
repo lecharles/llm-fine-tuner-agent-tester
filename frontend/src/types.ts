@@ -240,6 +240,16 @@ export type BridgeTrainJob = {
     result: Record<string, unknown>;
 };
 
+// S113: response shape of a handoff dispatch (train/fuse/serve) — the job
+// id to poll, not a result. The hub never holds the request open.
+export type BridgeJobAck = {
+    job_id: string;
+    kind: string;
+    status: string;
+    companion: string;
+    summary: string;
+};
+
 export type BridgeJobSlim = {
     job_id: string;
     permission_id: number;

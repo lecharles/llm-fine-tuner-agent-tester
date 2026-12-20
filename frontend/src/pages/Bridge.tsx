@@ -1,12 +1,12 @@
 import { useEffect, useRef, useState } from "react";
 import {
     Cable, Copy, HelpCircle, ShieldAlert, ShieldCheck, Plug, RefreshCw,
-    Boxes, ChevronDown, ChevronRight, History, Trash2,
+    Boxes, ChevronDown, ChevronRight, History, Trash2, GitMerge, Download,
 } from "lucide-react";
 import { apiFetch } from "../api";
 import type {
     BridgeJobSlim, BridgePermission, BridgePermissionCreated,
-    BridgeProbeResult, BridgeTrainJob, DeviceArtifact,
+    BridgeProbeResult, BridgeTrainJob, BridgeJobAck, DeviceArtifact,
 } from "../types";
 import ConfirmDialog from "../components/ConfirmDialog";
 import LossChart from "../components/LossChart";
@@ -99,6 +99,19 @@ export default function Bridge() {
     // after the user opened a different job (or closed this one).
     const jobSeqRef = useRef(0);
 
+    // S113: the fuse + serve handoffs — dispatch state. A handoff is a POST
+    // that returns a job id; the busy key keeps one dispatch in flight per
+    // door (per-run for fuse, per-permission for pull).
+    const [fuseBusy, setFuseBusy] = useState<string | null>(null);
+    const [pullInputs, setPullInputs] = useState<Record<number, string>>({});
+    const [pullBusy, setPullBusy] = useState<number | null>(null);
+
+    const canFuse = (permId: number): boolean => {
+        const p = perms.find((x) => x.id === permId);
+        return !!p && p.status === "active"
+            && (p.scopes.includes("fuse") || p.scopes.includes("export"));
+    };
+
     async function reload() {
         try {
             setPerms(await apiFetch<BridgePermission[]>("/bridge/permissions"));
@@ -168,6 +181,61 @@ export default function Bridge() {
         return () => clearInterval(id);
         // eslint-disable-next-line react-hooks/exhaustive-deps
     }, [openJob, jobs]);
+
+    // S113: dispatch a fuse job (device-local run id) and open its card in
+    // the recent-jobs list — the same live view a train handoff rides. The
+    // companion's fuse result (and its S110 artifact report) make the
+    // pointer ledger self-heal: adapter row → fuse → fused row appears.
+    async function doFuse(permId: number, runId: number) {
+        const key = `${permId}:${runId}`;
+        setFuseBusy(key);
+        setError(null);
+        try {
+            const ack = await apiFetch<BridgeJobAck>(
+                `/bridge/permissions/${permId}/fuse`,
+                { method: "POST", body: { run_id: runId } },
+            );
+            await reload();
+            jobSeqRef.current += 1;
+            setOpenJob(ack.job_id);
+            setJobDetail(null);
+            fetchJobDetail(ack.job_id);
+            // The new card can sit below the fold of the jobs list.
+            document.getElementById(`jobs-card`)?.scrollIntoView({ behavior: "smooth", block: "start" });
+        } catch (err) {
+            setError(err instanceof Error ? err.message : "Could not dispatch the fuse job");
+        } finally {
+            setFuseBusy(null);
+        }
+    }
+
+    // S113: pull a base model into the Mac's Ollama (serve scope). Progress
+    // streams as job events; the result carries {model, installed}.
+    async function doPull(perm: BridgePermission) {
+        const model = (pullInputs[perm.id] ?? "").trim();
+        if (!model) {
+            setError("Type an Ollama model tag first, e.g. llama3.2:1b");
+            return;
+        }
+        setPullBusy(perm.id);
+        setError(null);
+        try {
+            const ack = await apiFetch<BridgeJobAck>(
+                `/bridge/permissions/${perm.id}/serve`,
+                { method: "POST", body: { model } },
+            );
+            setPullInputs((cur) => ({ ...cur, [perm.id]: "" }));
+            await reload();
+            jobSeqRef.current += 1;
+            setOpenJob(ack.job_id);
+            setJobDetail(null);
+            fetchJobDetail(ack.job_id);
+        } catch (err) {
+            setError(err instanceof Error ? err.message : "Could not dispatch the pull job");
+        } finally {
+            setPullBusy(null);
+        }
+    }
 
     async function doForget() {
         const a = forgetTarget;
@@ -423,12 +491,44 @@ export default function Bridge() {
                                 )}
                             </p>
                         )}
+                        {/* S113: the serve handoff — an `ollama pull` on the Mac,
+                            driven from the web. The job (with streamed pull
+                            progress) lands in Recent Mac jobs below. */}
+                        {p.scopes.includes("serve") && (
+                            <div className="cell-actions" style={{ marginTop: 8, alignItems: "center", flexWrap: "wrap", gap: 6 }}>
+                                <label className="run-meta" htmlFor={`pull-${p.id}`} style={{ display: "inline-flex", alignItems: "center", gap: 4 }}>
+                                    <Download size={13} /> Pull into Ollama:
+                                </label>
+                                <input
+                                    id={`pull-${p.id}`}
+                                    className="input"
+                                    style={{ maxWidth: 220 }}
+                                    placeholder="llama3.2:1b"
+                                    value={pullInputs[p.id] ?? ""}
+                                    onChange={(e) => setPullInputs((cur) => ({ ...cur, [p.id]: e.target.value }))}
+                                    onKeyDown={(e) => { if (e.key === "Enter") { e.preventDefault(); void doPull(p); } }}
+                                />
+                                <button
+                                    className="btn btn-ghost btn-sm"
+                                    onClick={() => void doPull(p)}
+                                    disabled={pullBusy === p.id || !(pullInputs[p.id] ?? "").trim() || !p.online}
+                                    title={p.online
+                                        ? "Queue an ollama pull on this Mac"
+                                        : "The companion must be running to receive the job"}
+                                >
+                                    {pullBusy === p.id ? "Dispatching…" : "Pull"}
+                                </button>
+                                {!p.online && (
+                                    <span className="run-meta">companion offline — start it on the Mac before dispatching</span>
+                                )}
+                            </div>
+                        )}
                     </div>
                 );
             })}
 
             {/* S110: recent Mac jobs — S50's hub job table, finally read. */}
-            <div className="card" style={{ marginTop: 16 }}>
+            <div className="card" id="jobs-card" style={{ marginTop: 16 }}>
                 <div className="label" style={{ display: "flex", alignItems: "center", gap: 6 }}>
                     <History size={14} />
                     Recent Mac jobs
@@ -436,7 +536,9 @@ export default function Bridge() {
                         <HelpCircle size={13} />
                         <span className="hint-bubble">
                             Every job the hub dispatched to a paired Mac — trains handed off from the
-                            Train page and probes — newest first. Live loss and stage events keep
+                            Train page, fuses started from a finished job or the pointer ledger below,
+                            Ollama pulls from a device card, and probes — newest first. Live loss and
+                            stage events keep
                             streaming here, so a reload no longer loses a running job. The table is
                             in-process by design: a hub restart clears the history (the Mac's work is
                             unaffected), and the finished artifacts stay listed under the pointers below.
@@ -447,7 +549,10 @@ export default function Bridge() {
                     <p className="run-meta" style={{ marginTop: 8 }}>
                         No jobs yet. Grant a device the <code>train</code> scope and use
                         {" "}<strong>Train on this Mac</strong> on the Train page — the job shows up here
-                        while it runs and stays after it finishes.
+                        while it runs and stays after it finishes. With <code>fuse</code>/<code>export</code>
+                        {" "}granted, finished Mac trains can be fused from their job card below
+                        {" "}<strong>Fuse on this Mac</strong>; with <code>serve</code> granted, each device
+                        card can pull models into its Ollama.
                     </p>
                 )}
                 {jobs.map((j) => {
@@ -504,6 +609,34 @@ export default function Bridge() {
                                             <ShieldCheck size={13} /> Completed on the device
                                             {jobDetail.result && "run_id" in jobDetail.result
                                                 ? <> · run #{String(jobDetail.result.run_id ?? "?")}</> : null}
+                                            {jobDetail.kind === "fuse"
+                                                || (jobDetail.kind === "export" && "size_mb" in (jobDetail.result ?? {})) ? (
+                                                <> · fused {String(jobDetail.result?.size_mb ?? "?")} MB</>
+                                            ) : null}
+                                            {jobDetail.kind === "serve" && (
+                                                <> · {(jobDetail.result?.installed ?? false)
+                                                    ? <>{String(jobDetail.result?.model ?? "?")} is in Ollama</>
+                                                    : <>pull finished but {String(jobDetail.result?.model ?? "?")} not found in Ollama</>}</>
+                                            )}
+                                            {/* S113: the train→fuse handoff. A completed Mac
+                                                train reports its device-local run id — the same
+                                                id the fuse job takes — so the loop from web
+                                                button to fused model never touches a terminal. */}
+                                            {(jobDetail.kind === "train"
+                                                && typeof jobDetail.result?.run_id === "number"
+                                                && canFuse(jobDetail.permission_id)) && (
+                                                <button
+                                                    className="btn btn-ghost btn-sm"
+                                                    style={{ marginLeft: 8 }}
+                                                    onClick={() => doFuse(jobDetail.permission_id, jobDetail.result!.run_id as number)}
+                                                    disabled={fuseBusy !== null}
+                                                    title="Fuse this run's adapter on the Mac"
+                                                >
+                                                    <GitMerge size={13} />
+                                                    {fuseBusy === `${jobDetail.permission_id}:${jobDetail.result?.run_id}`
+                                                        ? "Dispatching…" : "Fuse on this Mac"}
+                                                </button>
+                                            )}
                                         </div>
                                     )}
                                     {jobDetail.status === "failed" && jobDetail.detail && (
@@ -561,6 +694,22 @@ export default function Bridge() {
                             </div>
                         )}
                         <div className="cell-actions">
+                            {/* S113: the ledger is the durable fuse door — job
+                                cards clear on a hub restart, pointers survive.
+                                An adapter row's device_run_id is exactly what
+                                the fuse job takes. */}
+                            {a.kind === "adapter" && a.device_online && canFuse(a.permission_id) && (
+                                <button
+                                    className="btn btn-ghost btn-sm"
+                                    onClick={() => doFuse(a.permission_id, a.device_run_id)}
+                                    disabled={fuseBusy !== null}
+                                    title={`Fuse run ${a.device_run_id} on ${a.device_name ?? "the Mac"}`}
+                                >
+                                    <GitMerge size={13} />
+                                    {fuseBusy === `${a.permission_id}:${a.device_run_id}`
+                                        ? "Dispatching…" : "Fuse on this Mac"}
+                                </button>
+                            )}
                             <button
                                 className="btn btn-ghost btn-sm"
                                 onClick={() => setForgetTarget(a)}

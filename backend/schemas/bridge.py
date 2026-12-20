@@ -1,3 +1,5 @@
+import re
+
 from pydantic import BaseModel, Field, field_validator
 
 from core.bridge import JOB_KINDS
@@ -110,3 +112,53 @@ class BridgeTrainRequest(BaseModel):
     lora_alpha: int = Field(16, ge=1, le=256)
     learning_rate: float | None = Field(None, gt=0, le=1)
     base_model: str | None = Field(None, max_length=200)
+
+
+# S113: the fuse + serve handoffs. Both ride the SAME hub machinery as
+# train (dispatch_job + in-memory JobRecord + the web poller); only the
+# payload shape and the consent gate are new. The `run_id` here is the
+# Mac-LOCAL run id — the companion reports it in the train job's result
+# (and in S26 artifact pointers); hosted run ids mean nothing to it.
+
+class BridgeFuseRequest(BaseModel):
+    """POST /api/bridge/permissions/{id}/fuse body (S113, fuse handoff).
+
+    `run_id` addresses a training run ON THE DEVICE (its adapter workspace
+    is what gets fused); the companion refuses with a clean job failure if
+    no such run exists there. Bounds mirror the device-side trainer's ids —
+    a negative or zero id is a client bug, never a dispatch."""
+
+    run_id: int = Field(ge=1)
+
+
+# Ollama tags on the wire: `llama3.2:1b`, `hf.co/org/model:q4_K_M`, plain
+# names. Everything outside this class (spaces, quotes, shell metachars,
+# leading dots/dashes that an exec could misread as a flag) is a 422 BEFORE
+# any frame is built — the companion already runs ollama without a shell,
+# but the hub is the place where the contract lives.
+_MODEL_TAG_RE = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._/@:-]{0,119}$")
+
+
+class BridgeServeRequest(BaseModel):
+    """POST /api/bridge/permissions/{id}/serve body (S113, ollama pull).
+
+    Takes `{model}` — a base-model tag to pull into the device's Ollama —
+    matching the companion's job_serve contract exactly. Serving a fused
+    artifact under a tag is the run_id branch the companion rejects today
+    (#29); this schema never offers it, so the honest answer stays at the
+    device edge instead of a doomed dispatch."""
+
+    model: str = Field(min_length=1, max_length=120)
+
+    @field_validator("model")
+    @classmethod
+    def shaped_like_an_ollama_tag(cls, v: str) -> str:
+        v = v.strip()
+        if not v:
+            raise ValueError("model name is required, e.g. llama3.2:1b")
+        if not _MODEL_TAG_RE.match(v):
+            raise ValueError(
+                "model must look like an Ollama tag (letters, digits and "
+                "the chars . _ / @ : -; no spaces), e.g. llama3.2:1b"
+            )
+        return v

@@ -15,6 +15,10 @@ REST surface (JWT-authenticated, per-user rows):
     POST /api/bridge/permissions/{id}/probe   scoped `status` round-trip
     POST /api/bridge/permissions/{id}/train   S50 handoff: queue a `train` job
                                               on the Mac, returns a job id now
+    POST /api/bridge/permissions/{id}/fuse    S113 handoff: fuse a device run's
+                                              adapter (fuse/export scope)
+    POST /api/bridge/permissions/{id}/serve   S113 handoff: `ollama pull` a
+                                              base model onto the Mac
     GET  /api/bridge/jobs                     S50: my recent hub jobs (slim)
     GET  /api/bridge/jobs/{job_id}            S50: one job — status + streamed
                                               events + loss curve
@@ -52,8 +56,10 @@ from models.qa_pair import QAPair
 from models.user import User
 from schemas.bridge import (
     ArtifactsFrame,
+    BridgeFuseRequest,
     BridgePairRequest,
     BridgePermissionCreate,
+    BridgeServeRequest,
     BridgeTrainRequest,
 )
 
@@ -68,6 +74,12 @@ PROBE_TIMEOUT_S = 20.0
 # the hub waits that plus slack, then fails the job itself. A dead companion
 # is failed on disconnect long before this — see bridge.dispatch_job.
 TRAIN_RESULT_TIMEOUT_S = 2 * 3600 + 600
+
+# S113: the companion caps its fuse subprocess at 1 h (job_fuse timeout);
+# the hub waits that plus slack. An ollama pull has no device-side timeout
+# (multi-GB downloads), so the hub gives it the same life as a train.
+FUSE_RESULT_TIMEOUT_S = 3600 + 600
+SERVE_RESULT_TIMEOUT_S = 2 * 3600 + 600
 
 # Train payloads carry the dataset CONTENT to the Mac (the device trains on
 # its own copy; S26's byte rule is device→host, this is user data the user
@@ -314,6 +326,118 @@ async def train_on_companion(
     except PermissionError:
         raise HTTPException(status_code=status.HTTP_403_FORBIDDEN,
                             detail="The paired session does not carry the 'train' scope")
+    return {
+        "job_id": record.job_id,
+        "kind": record.kind,
+        "status": record.status,
+        "companion": perm.name,
+        "summary": summary,
+    }
+
+
+# ── S113: the fuse + serve handoffs ────────────────────────────────────────
+#
+# The bridge shipped five scopes, the companion implemented fuse and serve
+# handlers, the Bridge page offered the checkboxes — and for six weeks no
+# web surface ever dispatched them. `status` was reachable via Probe,
+# `train` via the Train page; `fuse`/`export`/`serve` were dead scopes.
+# These two doors close that loop with the exact same contract as train:
+# DB scopes decide consent, a live session is required, nothing runs on a
+# revoked grant, and the HTTP side never waits — the browser polls the job.
+
+@router.post("/permissions/{permission_id}/fuse", status_code=status.HTTP_202_ACCEPTED)
+async def fuse_on_companion(
+    permission_id: int,
+    body: BridgeFuseRequest,
+    db: Session = Depends(get_db),
+    current_user: User = Depends(get_current_user),
+):
+    """Queue a fuse job for a DEVICE-LOCAL run id (what a completed train
+    job reports in its result; what S26 artifact pointers carry). `fuse`
+    and `export` share one companion implementation upstream (job_fuse),
+    so either scope honestly gates the door; the frame carries whichever
+    scope the grant actually lists, keeping send_job's live-session check
+    meaningful for old pairings that granted `export` alone."""
+    perm = _get_own_permission(db, current_user, permission_id)
+    if perm.status != "active":
+        raise HTTPException(status_code=status.HTTP_409_CONFLICT,
+                            detail="Bridge permission is revoked")
+    try:
+        scopes = json.loads(perm.scopes or "[]")
+    except json.JSONDecodeError:
+        scopes = []
+    if "fuse" not in scopes and "export" not in scopes:
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="This bridge permission does not include the 'fuse' (or 'export') scope",
+        )
+    kind = "fuse" if "fuse" in scopes else "export"
+
+    summary = f"fuse run {body.run_id} on the Mac"
+    try:
+        record = await bridge.dispatch_job(
+            perm.id, kind, {"run_id": body.run_id},
+            summary=summary, timeout_s=FUSE_RESULT_TIMEOUT_S,
+        )
+    except LookupError:
+        raise HTTPException(status_code=status.HTTP_409_CONFLICT,
+                            detail="No live companion on this permission (is it running?)")
+    except PermissionError:
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="The paired session does not carry the 'fuse'/'export' scope "
+                   "(re-pair to pick up the fresh grant)",
+        )
+    return {
+        "job_id": record.job_id,
+        "kind": record.kind,
+        "status": record.status,
+        "companion": perm.name,
+        "summary": summary,
+    }
+
+
+@router.post("/permissions/{permission_id}/serve", status_code=status.HTTP_202_ACCEPTED)
+async def serve_on_companion(
+    permission_id: int,
+    body: BridgeServeRequest,
+    db: Session = Depends(get_db),
+    current_user: User = Depends(get_current_user),
+):
+    """Queue an `ollama pull` of a base-model tag on the Mac (the serve
+    scope; the companion verifies the tag against its /api/tags afterward
+    and streams pull progress as job events). Pulling into the device's
+    Ollama is the honest serve handoff today — serving a fused artifact
+    under a tag waits for #29, and this endpoint never pretends otherwise."""
+    perm = _get_own_permission(db, current_user, permission_id)
+    if perm.status != "active":
+        raise HTTPException(status_code=status.HTTP_409_CONFLICT,
+                            detail="Bridge permission is revoked")
+    try:
+        scopes = json.loads(perm.scopes or "[]")
+    except json.JSONDecodeError:
+        scopes = []
+    if "serve" not in scopes:
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="This bridge permission does not include the 'serve' scope",
+        )
+
+    summary = f"ollama pull {body.model}"
+    try:
+        record = await bridge.dispatch_job(
+            perm.id, "serve", {"model": body.model},
+            summary=summary, timeout_s=SERVE_RESULT_TIMEOUT_S,
+        )
+    except LookupError:
+        raise HTTPException(status_code=status.HTTP_409_CONFLICT,
+                            detail="No live companion on this permission (is it running?)")
+    except PermissionError:
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="The paired session does not carry the 'serve' scope "
+                   "(re-pair to pick up the fresh grant)",
+        )
     return {
         "job_id": record.job_id,
         "kind": record.kind,
