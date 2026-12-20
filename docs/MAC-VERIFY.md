@@ -1,4 +1,4 @@
-# MAC-VERIFY — the 19 pending Mac verification slices
+# MAC-VERIFY — the 20 pending Mac verification slices
 
 S45 retro logged "10-slice Mac verify debt"; the board has since absorbed
 five more pending slices (S49, S50 — DONE with Mac-verify recipes in the
@@ -12,7 +12,9 @@ shipped December slices whose numbered Mac recipes lived ONLY in their
 ledger rows — the exact staleness class S63 was invented to kill. S111
 synced the class again: **row 19 (S110 — the bridge, with memory)** was
 burned as a takeover whose 7 numbered recipes lived only in the December
-ledger.
+ledger. S114 syncs it once more: **row 20 (S113 — the fuse + serve
+handoffs)** burned as a takeover whose 7 numbered recipes lived only in
+the December ledger.
 Every slice below is marked **DONE (Mac verify
 pending)** (or `CODED — AWAIT MAC VERIFY`) in the ledger — code shipped and
 VPS-verified, but the Apple-Silicon half has never been run. This doc turns
@@ -45,6 +47,7 @@ where possible; `git log --grep <slice>` for full context.
 | 17 | S103 — model families | Train page 7-row catalog beyond Llama: Qwen2.5 + Gemma 3 train → fuse (bf16 twin) → compare fan-out + catalog gate negative | S103 (`docs/COMMIT-TRAIN-DECEMBER.md` row) | ☐ |
 | 18 | S107 — prune the shelf | DELETE cascade on real Mac artifacts: run prune REMOVES `backend/_training_runs/<id>/`, model prune keeps the history row, compare ✕ resets the live view | S107 (row) | ☐ |
 | 19 | S110 — the bridge, with memory | Companion actually SENDS the S26 artifacts report (connect + after train/fuse); Bridge page reads S50's job history (live loss replay) + the pointer ledger, Forget re-upserts on reconnect | S110 (`docs/COMMIT-TRAIN-DECEMBER.md` row) | ☐ |
+| 20 | S113 — the fuse + serve handoffs | The two dead bridge scopes finally dispatch from the web: Fuse on this Mac on a finished train card + on the adapter ledger row (durable door), Pull into Ollama on serve-granted cards; consent gates + tag validator never dispatch a rejected frame | S113 (`docs/COMMIT-TRAIN-DECEMBER.md` row) | ☐ |
 
 Also carry over from S45 (`2697a48`): `git tag --list 'v0.1*'` shows v0.1.0 +
 v0.1.1, and `v0.1.1` resolves to the month-close commit. Fold into #4 below.
@@ -333,7 +336,7 @@ Rides #15's session — this is the release-side tick, ~2 minutes.
 4. Walk `docs/RELEASE-v0.2.0-rc.md` "What shipped" — any row whose claim
    you can already disprove on this Mac (e.g. serve confirm, palette, seed
    badge) is a finding; otherwise reply "rc surfaces ok" and the GA gate
-   (board 19/19) is purely the remaining recipe ticks.
+   (board 20/20) is purely the remaining recipe ticks.
 Expect: 401 (not 404) unauthenticated on `/api/search`, `0.2.0` everywhere,
 tag resolves. This row exists because "version lockstep" was only a comment
 until S74 made it a test — verifying it on the Mac closes the -rc→GA loop.
@@ -438,6 +441,50 @@ disk truth after each train; forget+reconnect round-trips; failure modes
 degrade to log lines. Findings → this row. VPS half (empty ledger state)
 is provable at :8090 without the Mac.
 
+## 20. S113 — the fuse + serve handoffs (`docs/COMMIT-TRAIN-DECEMBER.md` S113 row)
+
+Rides #19's tail (pairing with `fuse` + `serve` scopes + a completed Mac
+train give you the device run id the fuse job takes; the pull half needs
+the local Ollama from #14's world). **Run it BEFORE #18** — prune deletes
+exactly the run folders this row fuses. VPS half first — prove the doors
+deployed:
+
+```bash
+curl -s -o /dev/null -w '%{http_code}\n' -X POST \
+  http://76.13.122.86:8090/api/bridge/permissions/1/fuse
+```
+Expect **401** (route mounted + guarded; a 404 = stale build, restart per
+the S55 runbook). Then on the Mac:
+
+1. `git pull --ff-only`, companion untouched — just run
+   `llmtuner companion` on a grant carrying `fuse` + `serve`. If the
+   grant predates those scopes, dispatching 403s with "re-pair to pick
+   up the fresh grant" — re-pair per #12 instead; that wording IS the
+   test.
+2. Train on this Mac → wait for the done line → the job card now shows
+   **Fuse on this Mac** next to `· run #N`.
+3. Click it → queued→running→done; the done line reads `· fused N MB`.
+   On the Mac: `ls backend/_training_runs/<N>/fused_model` exists (the
+   fused bf16 dir — the real GGUF conversion is the Phase-4 line; an
+   mlx-lm failure detail means the backend python lacks mlx-lm: run the
+   companion inside the installer venv, cf. #14).
+4. Restart the hub (job history clears) → *What lives on your Mac*
+   adapter row STILL offers **Fuse on this Mac** — the durable door —
+   and a fuse dispatched there adds a `fused` pointer row after the
+   next report (#19's self-heal, now with a reason to fire).
+5. Device card → Pull into Ollama: type `llama3.2:1b` → the job card
+   streams `pull-progress` events → done reads
+   `· llama3.2:1b is in Ollama`; confirm with `ollama list`.
+6. Negatives — `bad model name` (a space) → inline "model must look
+   like an Ollama tag …" and NO job card appears (422 never dispatches);
+   companion offline → Pull disabled with "companion offline — start it
+   on the Mac", never a silent dispatch.
+7. Kill the companion mid-pull → the job flips to failed with a detail
+   line; restart + re-pull succeeds.
+Expect: the train→fuse loop closes web→Mac→web without touching a
+terminal; every refusal is an in-page note, never a traceback or a
+phantom job. Findings → this row.
+
 ---
 
 Order to run them: 1 → 2 → 3 is one sitting on the repo checkout; 11 fits
@@ -451,7 +498,9 @@ a clean machine or disposable user; 6–8 build on each other (installed
 runtime → companion → bridge → artifacts) and 12 → 13 chain straight off 6–8
 (same grant, then train); 14 rides any completed S50-era run's fused dir +
 a local Ollama; **18 runs dead last — it deletes training folders, so every
-artifact-reading row (4, 14, 15, 17, 19) must be ticked first**; 19 rides
+artifact-reading row (4, 14, 15, 17, 19, 20) must be ticked first**; 19 rides
 the 12 → 13 chain (pairing + a Mac train produce its job rows and pointers
-in the same sitting); 9–10 are
+in the same sitting); 20 rides 19's tail (a finished Mac train + a
+fuse/serve grant; the pull half needs a local Ollama) and must also be
+ticked before 18 — prune deletes the very run folders 20 fuses; 9–10 are
 spike-only and don't block the v0.2 core.
