@@ -41,6 +41,7 @@ import shutil
 import subprocess
 import sys
 import threading
+import time
 import urllib.error
 import urllib.request
 from pathlib import Path
@@ -56,6 +57,13 @@ POLL_DEFAULT = 5.0
 TRAIN_DEADLINE_S = 2 * 60 * 60  # two hours is plenty for a 1B LoRA run
 LOSS_CHUNK_POINTS = 80  # S50: loss frames are bounded so the 1 MiB ws cap is never at risk
 SHA_MAX_BYTES = 8 * 1024 * 1024  # S110: only small single files are hashed (a 6 GB fused model never is)
+# S115 (#46): the fuse paper trail. Bounded on purpose — an attempt record is
+# evidence, not an archive; one prior generation is kept and nothing else.
+FUSE_TIMEOUT_S = 60 * 60
+FUSE_ATTEMPT_LOG = "fuse-attempts.log"
+FUSE_ATTEMPT_MAX_BYTES = 1024 * 1024
+FUSE_STREAM_CLIP_CHARS = 64_000  # per stream, per attempt (a traceback never nears this; loops do)
+FUSE_TAIL_CHARS = 350  # export-side fuse.log tail merged into the failure detail
 
 
 def log(msg: str) -> None:
@@ -248,6 +256,65 @@ def scan_artifact_items(runs_dir: Path, run_ids: set[int] | None = None) -> list
                               "size_bytes": _dir_size(fused),
                               "device_path": ptr(fused)})
     return items
+
+
+# ---------- S115 (#46): the fuse paper trail ----------
+#
+# Issue #46 is "fuse fails with nothing to diagnose". The backend TRAIN path
+# got its half at b99776d (export.py writes fused_model/fuse.log; runner.py
+# appends its tail to the error). The BRIDGE fuse door (S113) dispatched the
+# same FUSE_SCRIPT but left nothing behind: a pre-subprocess failure wrote no
+# log at all, a 60-minute hang raised TimeoutExpired past the job handler and
+# lost the captured output, and the failure detail that reached the web was
+# the one-line RuntimeError — never the mlx reason living in fuse.log. These
+# helpers close all three: one bounded attempt record per dispatched fuse,
+# the export-side tail merged into the detail, and the trail path reported to
+# the UI so the next #46 report starts with evidence instead of a shrug.
+
+def fuse_attempt_path(run_id: int) -> Path:
+    return RUNS_DIR / str(run_id) / FUSE_ATTEMPT_LOG
+
+
+def _read_fuse_tail(run_dir: Path, limit: int = FUSE_TAIL_CHARS) -> str:
+    """Tail of the export-side fused_model/fuse.log when present — that file
+    is a few KiB of tool output, never a model, so reading it is cheap.
+    Absent file or unreadable file = no tail (the trail is best-effort)."""
+    try:
+        text = (run_dir / "fused_model" / "fuse.log").read_text(errors="replace")
+    except OSError:
+        return ""
+    return text.strip()[-limit:] if text.strip() else ""
+
+
+def _record_fuse_attempt(run_id: int, *, outcome: str, stdout: str,
+                         stderr: str, note: str = "") -> str:
+    """Append one delimited attempt block to the run workspace's
+    fuse-attempts.log and return its path ('' when the record could not be
+    written). A paper trail must never cost a user their job result — the
+    S110 fire-and-forget rule, same shape: every error collapses to a line."""
+    try:
+        run_dir = RUNS_DIR / str(run_id)
+        run_dir.mkdir(parents=True, exist_ok=True)
+        path = run_dir / FUSE_ATTEMPT_LOG
+        try:
+            if path.exists() and path.stat().st_size > FUSE_ATTEMPT_MAX_BYTES:
+                os.replace(path, path.with_name(FUSE_ATTEMPT_LOG + ".1"))
+        except OSError:
+            pass  # rotation is a courtesy; appending is still honest
+        def clip(s: str) -> str:
+            return (s[:FUSE_STREAM_CLIP_CHARS] + "\n[clipped]\n") \
+                if len(s) > FUSE_STREAM_CLIP_CHARS else s
+        block = (f"\n===== fuse {outcome} · "
+                 f"{time.strftime('%Y-%m-%d %H:%M:%S')} · pid {os.getpid()}\n")
+        if note:
+            block += f"--- note ---\n{note}\n"
+        block += f"--- stdout ---\n{clip(stdout)}\n--- stderr ---\n{clip(stderr)}\n"
+        with open(path, "a", encoding="utf-8") as fh:
+            fh.write(block)
+        return str(path)
+    except Exception as err:
+        log(f"fuse attempt record skipped ({type(err).__name__}: {err})")
+        return ""
 
 
 class Companion:
@@ -570,22 +637,55 @@ class Companion:
                                           "run inside the installer venv (source ~/.llmtuner/.venv/bin/activate)"})
             return
         await self._event(ws, job_id, "fusing", f"run {run_id}")
-        proc = await asyncio.to_thread(
-            subprocess.run,
-            [backend_python(), "-c", FUSE_SCRIPT, str(run_id)],
-            cwd=BACKEND_DIR, capture_output=True, text=True, timeout=60 * 60)
-        out = proc.stdout
-        if proc.returncode == 0 and "RESULT" in out:
+        # S115: the timeout is part of the story, not an escape hatch from it.
+        # Catching it here (instead of letting TimeoutExpired reach the generic
+        # job handler) is what keeps the captured partial output for the record.
+        timed_out = False
+        try:
+            proc = await asyncio.to_thread(
+                subprocess.run,
+                [backend_python(), "-c", FUSE_SCRIPT, str(run_id)],
+                cwd=BACKEND_DIR, capture_output=True, text=True,
+                timeout=FUSE_TIMEOUT_S)
+            out, err_text, rc = proc.stdout, proc.stderr, proc.returncode
+        except subprocess.TimeoutExpired as tp:
+            timed_out = True
+            out = tp.stdout if isinstance(tp.stdout, str) else \
+                (tp.stdout.decode(errors="replace") if tp.stdout else "")
+            err_text = tp.stderr if isinstance(tp.stderr, str) else \
+                (tp.stderr.decode(errors="replace") if tp.stderr else "")
+            rc = None
+        ok = not timed_out and rc == 0 and "RESULT" in out
+        run_dir = RUNS_DIR / str(run_id)
+        log_path = _record_fuse_attempt(
+            run_id,
+            outcome="ok" if ok else "timeout" if timed_out else "failed",
+            stdout=out, stderr=err_text,
+            note="" if rc is None else f"returncode {rc}")
+        if ok:
             data = json.loads(out.split("RESULT", 1)[1].strip().splitlines()[0])
-            await self._result(ws, job_id, True, {"run_id": run_id, **data})
+            await self._result(ws, job_id, True, {"run_id": run_id, **data, "log": log_path})
             # S110: fused/gguf pointers for the workspace this job produced.
             await self._report_artifacts(ws, {run_id})
+            return
+        # S115: the most diagnostic text wins the bounded detail. Today the
+        # real reason lives in export.py's fused_model/fuse.log (the mlx tool
+        # output), NOT in the one-line RuntimeError FUSE_SCRIPT prints — so
+        # merge its tail in instead of forwarding the shrug.
+        if timed_out:
+            reason = f"fuse subprocess timed out after {int(FUSE_TIMEOUT_S)} s"
         else:
-            tail = (out.split("ERROR", 1)[-1] if "ERROR" in out else proc.stderr) or "no output"
-            await self._result(ws, job_id, False,
-                               {"run_id": run_id, "detail": tail[-500:],
-                                "note": "real GGUF conversion is pending (Phase 4 line); "
-                                        "this yields the fused bf16 model dir"})
+            reason = (out.split("ERROR", 1)[-1].strip() if "ERROR" in out
+                      else (err_text.strip() or out.strip() or "no output"))
+        detail = reason[:200]
+        tail = _read_fuse_tail(run_dir)
+        if tail:
+            detail += "\n--- fuse.log tail ---\n" + tail
+        await self._result(ws, job_id, False,
+                           {"run_id": run_id, "detail": detail[-500:],
+                            "log": log_path,
+                            "note": "real GGUF conversion is pending (Phase 4 line); "
+                                    "this yields the fused bf16 model dir"})
 
     async def job_serve(self, ws, job_id: str, payload: dict) -> None:
         if "run_id" in payload and "model" not in payload:

@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from "react";
 import {
     Cable, Copy, HelpCircle, ShieldAlert, ShieldCheck, Plug, RefreshCw,
     Boxes, ChevronDown, ChevronRight, History, Trash2, GitMerge, Download,
+    FileText,
 } from "lucide-react";
 import { apiFetch } from "../api";
 import type {
@@ -641,6 +642,18 @@ export default function Bridge() {
                                     )}
                                     {jobDetail.status === "failed" && jobDetail.detail && (
                                         <pre className="run-error" style={{ marginTop: 8 }}>{jobDetail.detail}</pre>
+                                    )}
+                                    {/* S115 (#46): the fuse paper trail. The companion
+                                        leaves a bounded attempt record in the run folder —
+                                        the card says WHERE, so the next RCA starts with
+                                        evidence instead of a shrug. */}
+                                    {jobDetail.status === "failed"
+                                        && typeof jobDetail.result?.log === "string"
+                                        && jobDetail.result.log && (
+                                        <div className="run-explainer-fix" style={{ marginTop: 6 }}>
+                                            <FileText size={13} /> Full attempt record on the Mac:{" "}
+                                            <code>{String(jobDetail.result.log)}</code>
+                                        </div>
                                     )}
                                 </>
                             )}

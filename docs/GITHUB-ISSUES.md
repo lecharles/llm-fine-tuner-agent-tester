@@ -71,7 +71,7 @@ checkboxes, commit bodies). This file is the index; issue bodies live at
 | 43 | Compare: cap all columns at ~150 words | RESOLVED | H4 | Single `ANSWER_CAP` system prompt on all columns; the check rides board #4 ("every answer ≤ ~150 words" in DEMO Script A). |
 | 44 | Docs/UX: 200–400 iters recommended | RESOLVED | H4 + QUICKSTART | `docs/QUICKSTART.md` iteration tiers (10-20 smoke / 200-400 recommended / 500+ deep); S71 wires the Welcome CTA into it. |
 | 45 | Generation: pre-flight status + fast-fail dead providers | MAC VERIFY PENDING | `69b7d31` | `GET /api/generation/status` + ladder break on account-level errors + 60 s timeouts; VPS half live, the Mac check in the issue body still unrun (fold into board #4's E2E). |
-| 46 | Training: fuse stage fails (exit 1) silently | OPEN — RCA pending | `b99776d` (no longer silent) | fuse.log tail now persisted on failed runs + `scripts/collect-run-logs.sh`; awaiting Carlos's paste-safe diagnostics block from the Mac. |
+| 46 | Training: fuse stage fails (exit 1) silently | OPEN — RCA pending (trail now auto-captured) | `b99776d` (no longer silent) + S115 | Backend train path: fuse.log tail persisted on failed runs + `scripts/collect-run-logs.sh`. Bridge path (S113 door) gap closed at S115: every dispatched fuse now leaves a bounded `fuse-attempts.log` record in the Mac run folder (outcome, timestamp, rc, clipped stdout+stderr, timeout partials included) and the job-card failure detail carries the `fused_model/fuse.log` tail — the real mlx reason, not the exit-code shrug. Awaiting the next real Mac fuse failure to actually do the RCA; paste-safe evidence ships. |
 
 ## Bookkeeping — GitHub flips owed
 

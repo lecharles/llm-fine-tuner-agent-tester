@@ -304,7 +304,15 @@ export default function Guides() {
                             <li>
                                 <strong>Hand off work:</strong> "Train on this Mac" on the Train page
                                 queues a job over the bridge; status and the loss points stream back
-                                into a live job card, exactly like a local run.
+                                into a live job card, exactly like a local run. A finished card can
+                                dispatch the next step — <strong>Fuse on this Mac</strong> — with no
+                                terminal involved.
+                            </li>
+                            <li>
+                                <strong>Failures leave evidence:</strong> a failed Mac fuse keeps a
+                                bounded attempt record (<code>fuse-attempts.log</code>) in the run
+                                folder on your Mac, and the job card shows the path plus the tail of
+                                the mlx tool output — the real reason, not just an exit code.
                             </li>
                             <li>
                                 <strong>Revoke kills it now:</strong> revoking a grant (Bridge or{" "}
