@@ -1,4 +1,4 @@
-# MAC-VERIFY — the 20 pending Mac verification slices
+# MAC-VERIFY — the 21 pending Mac verification slices
 
 S45 retro logged "10-slice Mac verify debt"; the board has since absorbed
 five more pending slices (S49, S50 — DONE with Mac-verify recipes in the
@@ -14,7 +14,11 @@ synced the class again: **row 19 (S110 — the bridge, with memory)** was
 burned as a takeover whose 7 numbered recipes lived only in the December
 ledger. S114 syncs it once more: **row 20 (S113 — the fuse + serve
 handoffs)** burned as a takeover whose 7 numbered recipes lived only in
-the December ledger.
+the December ledger. S116 syncs the class a fifth time: **row 21
+(S115 — the fuse paper trail)** burned 12-21 with a • Mac bullet whose
+6 numbered recipes (fuse-attempts.log happy path, failure-without-a-fake,
+mlx-reason capture, rotation bound, torn-run honesty) lived only in the
+December ledger.
 Every slice below is marked **DONE (Mac verify
 pending)** (or `CODED — AWAIT MAC VERIFY`) in the ledger — code shipped and
 VPS-verified, but the Apple-Silicon half has never been run. This doc turns
@@ -48,6 +52,7 @@ where possible; `git log --grep <slice>` for full context.
 | 18 | S107 — prune the shelf | DELETE cascade on real Mac artifacts: run prune REMOVES `backend/_training_runs/<id>/`, model prune keeps the history row, compare ✕ resets the live view | S107 (row) | ☐ |
 | 19 | S110 — the bridge, with memory | Companion actually SENDS the S26 artifacts report (connect + after train/fuse); Bridge page reads S50's job history (live loss replay) + the pointer ledger, Forget re-upserts on reconnect | S110 (`docs/COMMIT-TRAIN-DECEMBER.md` row) | ☐ |
 | 20 | S113 — the fuse + serve handoffs | The two dead bridge scopes finally dispatch from the web: Fuse on this Mac on a finished train card + on the adapter ledger row (durable door), Pull into Ollama on serve-granted cards; consent gates + tag validator never dispatch a rejected frame | S113 (`docs/COMMIT-TRAIN-DECEMBER.md` row) | ☐ |
+| 21 | S115 — the fuse paper trail | Every dispatched fuse attempt leaves a bounded `fuse-attempts.log` (outcome · timestamp · pid · rc · clipped streams, one-generation rotation); failed jobs show the real `fuse.log` tail + the record path in the web card — the evidence half of issue #46 | S115 (`docs/COMMIT-TRAIN-DECEMBER.md` row) | ☐ |
 
 Also carry over from S45 (`2697a48`): `git tag --list 'v0.1*'` shows v0.1.0 +
 v0.1.1, and `v0.1.1` resolves to the month-close commit. Fold into #4 below.
@@ -336,7 +341,7 @@ Rides #15's session — this is the release-side tick, ~2 minutes.
 4. Walk `docs/RELEASE-v0.2.0-rc.md` "What shipped" — any row whose claim
    you can already disprove on this Mac (e.g. serve confirm, palette, seed
    badge) is a finding; otherwise reply "rc surfaces ok" and the GA gate
-   (board 20/20) is purely the remaining recipe ticks.
+   (board 21/21) is purely the remaining recipe ticks.
 Expect: 401 (not 404) unauthenticated on `/api/search`, `0.2.0` everywhere,
 tag resolves. This row exists because "version lockstep" was only a comment
 until S74 made it a test — verifying it on the Mac closes the -rc→GA loop.
@@ -485,6 +490,54 @@ Expect: the train→fuse loop closes web→Mac→web without touching a
 terminal; every refusal is an in-page note, never a traceback or a
 phantom job. Findings → this row.
 
+## 21. S115 — the fuse paper trail (`docs/COMMIT-TRAIN-DECEMBER.md` S115 row)
+
+Rides #20's tail (a completed Mac train + a `fuse`-scope grant give you
+both doors and a run folder to inspect). **Run it BEFORE #18** — prune
+deletes exactly the run folders whose trail this row reads. No new pip
+deps (`companion/requirements.txt` unchanged); `git pull --ff-only` and
+restart `llmtuner companion`.
+
+1. Happy path: Train on this Mac (starter demo, 10 iters) → done →
+   **Fuse on this Mac** → done reads `· fused N MB`. Then:
+   ```bash
+   cat backend/_training_runs/<N>/fuse-attempts.log
+   ```
+   Expect exactly one `===== fuse ok · <date time> · pid …` block with
+   `returncode 0` and the RESULT line. The trail also rides #19's
+   artifacts report — a `fused` row appears on the Bridge page.
+2. Failure leaves evidence WITHOUT a fake: after a train finishes,
+   ```bash
+   mv backend/_training_runs/<N>/adapters /tmp/keep-adapters
+   ```
+   dispatch Fuse from the still-open job card → job flips **failed**.
+   The card must show a `--- fuse.log tail ---` in the detail (or the
+   honest one-liner when the failure is pre-export, e.g. "no adapter
+   dir") **and** the `Full attempt record on the Mac:` path line.
+   `tail -20 <that path>` → a `===== fuse failed ·` block carrying the
+   full ERROR traceback. Then `mv` the adapters back and re-fuse → the
+   log gains a second block (per-attempt history, newest last).
+3. Real mlx failure (memory/disk): the detail must now show the mlx
+   tool's own reason from `fused_model/fuse.log`, not the one-line
+   `exited with code 1` shrug. Paste that block into issue #46 — the
+   RCA finally has its evidence (paste-safe by construction: clipped,
+   secrets never ride a fuse log).
+4. Boundedness spot-check:
+   ```bash
+   python3 -c "open('backend/_training_runs/<N>/fuse-attempts.log','a').write('x'*1100000)"
+   ```
+   next fuse → `fuse-attempts.log.1` holds the old generation, the live
+   file is fresh (≤ 1 MiB + exactly one generation, ever).
+5. Torn-run honesty: kill the companion mid-fuse (Ctrl-C while the card
+   runs) → the hub fails the job with its own reason; NO partial block
+   appears in the record (the block is written when the attempt ends —
+   a torn run leaves no corrupt entry). Restart + re-fuse succeeds.
+Expect: every dispatched fuse — ok, failed, or timed-out — leaves one
+bounded, human-readable block; the web card always names the record
+path; #18 can still prune the folder afterwards (the trail lives
+INSIDE the workspace and dies with it, by design). Findings → this row
++ issue #46.
+
 ---
 
 Order to run them: 1 → 2 → 3 is one sitting on the repo checkout; 11 fits
@@ -498,9 +551,12 @@ a clean machine or disposable user; 6–8 build on each other (installed
 runtime → companion → bridge → artifacts) and 12 → 13 chain straight off 6–8
 (same grant, then train); 14 rides any completed S50-era run's fused dir +
 a local Ollama; **18 runs dead last — it deletes training folders, so every
-artifact-reading row (4, 14, 15, 17, 19, 20) must be ticked first**; 19 rides
+artifact-reading row (4, 14, 15, 17, 19, 20, 21) must be ticked first**; 19 rides
 the 12 → 13 chain (pairing + a Mac train produce its job rows and pointers
 in the same sitting); 20 rides 19's tail (a finished Mac train + a
 fuse/serve grant; the pull half needs a local Ollama) and must also be
-ticked before 18 — prune deletes the very run folders 20 fuses; 9–10 are
+ticked before 18 — prune deletes the very run folders 20 fuses; 21 rides
+20's tail verbatim (same train→fuse loop, then the mv-adapters sabotage —
+the trail lives inside the run folder, so 21 is read-only proof that #18
+still runs last); 9–10 are
 spike-only and don't block the v0.2 core.
