@@ -5,7 +5,9 @@ This guide walks you through installing llmtuner and fine-tuning your first mode
 **v3 (S73, post-bridge refresh):** everything that shipped through the
 companion bridge (S25/S49/S50), the starter demo seed (S71), dataset export
 (S61), `llmtuner serve` (S62), Settings (S64) and search (S67/S68) is now
-covered. New here? Do Steps 1–4 (~5 minutes, your account ships with demo
+covered. **v3.1 (S117):** Step 6 grew the fuse + pull doors (S113) and the
+fuse paper trail (S115); the full shipped-bridge reference is `docs/BRIDGE.md`.
+New here? Do Steps 1–4 (~5 minutes, your account ships with demo
 data) and you'll have a trained model the same day.
 
 ## What you'll need
@@ -190,7 +192,14 @@ can touch your machine until you say so.
    same curve you'd see locally. No syncing needed beforehand: the
    dataset's pairs ride inside the job and the companion writes them into
    the Mac's local database as a `bridge`-source dataset (S50).
-4. **Revoke** — one click kills the live connection on the spot, fails any
+4. **Keep going from the same cards (S113)** — a finished Mac-train card
+   offers **Fuse on this Mac** (and so does each adapter row in the Bridge
+   page's *What lives on your Mac* ledger); with the `serve` scope granted,
+   every device card offers **Pull into Ollama** to stage base models on
+   the Mac. Both are 202-and-poll jobs like the train — progress streams
+   into *Recent Mac jobs*, and a failed fuse leaves an attempt record
+   (`fuse-attempts.log`) plus the real mlx output on the card (S115).
+5. **Revoke** — one click kills the live connection on the spot, fails any
    queued jobs, and burns the token. Re-pairing requires a fresh grant.
 
 Bytes stay on the Mac: the hosted side keeps your account, datasets, run

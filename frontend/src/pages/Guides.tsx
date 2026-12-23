@@ -306,7 +306,23 @@ export default function Guides() {
                                 queues a job over the bridge; status and the loss points stream back
                                 into a live job card, exactly like a local run. A finished card can
                                 dispatch the next step — <strong>Fuse on this Mac</strong> — with no
-                                terminal involved.
+                                terminal involved (the same door lives on the pointer ledger's
+                                adapter rows, so it works even after a hub restart).
+                            </li>
+                            <li>
+                                <strong>Pull, not just push:</strong> with <code>serve</code> granted,
+                                every device card on the Bridge page gets a <strong>Pull into
+                                Ollama</strong> row — it queues <code>ollama pull</code> on the Mac,
+                                checks the tag landed, and streams the progress back as job events,
+                                so base models are on the device before you compare against them.
+                            </li>
+                            <li>
+                                <strong>One page, two memories:</strong> the Bridge page keeps{" "}
+                                <em>Recent Mac jobs</em> (status, loss replay, failure detail — an open
+                                card updates faster than the ~15 s page tick) and{" "}
+                                <em>What lives on your Mac</em>, the pointer ledger — forgetting a
+                                pointer only tidies the hosted list, since the bytes were never
+                                hosted; reconnecting re-reports whatever is still on disk.
                             </li>
                             <li>
                                 <strong>Failures leave evidence:</strong> a failed Mac fuse keeps a
