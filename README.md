@@ -6,7 +6,7 @@
 
 Fine-tune a small open-weights LLM as easily as tuning a guitar, then test it side by side against other models. Local-first, built for Apple Silicon: pick a model from the catalog, build or import a Q&A dataset, train a QLoRA adapter on your own Mac — from the web app, over an explicit opt-in companion bridge — fuse and export it for Ollama, and compare the tuned result against its untuned base and hosted models in multi-way chat, with a live loss curve, persisted 👍/👎 leaderboards, and a failure explainer that never leaves a red run silent.
 
-Current release: **v0.2.0-rc** ([notes](docs/RELEASE-v0.2.0-rc.md)). GA cuts when the [Mac-verify board](docs/MAC-VERIFY.md) closes.
+Current release: **v0.2.0-rc** ([notes](docs/RELEASE-v0.2.0-rc.md) · [changelog](CHANGELOG.md)). GA cuts when the [Mac-verify board](docs/MAC-VERIFY.md) closes.
 
 ## What you can do today
 
@@ -90,7 +90,7 @@ The earlier gallery below predates the welcome page, live loss curve, file impor
 - [Design system](docs/DESIGN_SYSTEM.md) · [Wireframes](docs/WIREFRAMES.md) · [User stories](docs/USER_STORIES.md) · [Glossary](docs/GLOSSARY.md) · [Testing](docs/TESTING.md)
 - [Public instance + runbook](docs/PUBLIC-INSTANCE.md) · [Backups](docs/BACKUP.md) · [Edge TLS](docs/EDGE-TLS.md) · [Credentials](docs/CREDENTIALS.md) · [Lanes](docs/TMUX-LANES.md)
 - [Mac-verify board](docs/MAC-VERIFY.md) · [Issue index](docs/GITHUB-ISSUES.md) · [Screenshot pass](docs/SCREENSHOTS.md)
-- Commit train: [log](docs/COMMIT-TRAIN.md) · [November](docs/COMMIT-TRAIN-NOVEMBER.md) · [December](docs/COMMIT-TRAIN-DECEMBER.md) · Retros: [Oct](docs/RETRO-2026-10.md) · [Nov](docs/RETRO-2026-11.md)
+- [Changelog](CHANGELOG.md) · Commit train: [log](docs/COMMIT-TRAIN.md) · [November](docs/COMMIT-TRAIN-NOVEMBER.md) · [December](docs/COMMIT-TRAIN-DECEMBER.md) · Retros: [Oct](docs/RETRO-2026-10.md) · [Nov](docs/RETRO-2026-11.md)
 - Research notes: [datasets](docs/RESEARCH_DATASETS.md) · [MLX](docs/RESEARCH_MLX.md) · Spikes: [React Native](docs/SPIKE-REACT-NATIVE.md) · [native macOS](docs/SPIKE-NATIVE-MACOS.md)
 
 ## Roadmap
