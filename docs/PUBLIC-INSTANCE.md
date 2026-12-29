@@ -272,6 +272,25 @@ burned at once (see `docs/MAC-VERIFY.md` §VPS halves). Frontend NOT rebuilt:
 `frontend/src` and matches S117's shipped build — no drift on the UI side.
 Rollback anchor: `df83acc` (pre-S122 HEAD).
 
+### Backup gap record (S123 — 2026-12-29 14:05–14:07 UTC / 06:05–06:07 PT)
+
+While extending the drift-detector habit into ops surfaces, the lane ran
+`crontab -l` against `docs/BACKUP.md`'s "Cron (installed)" claim: **the
+backup line was never installed**. S46 (11-06) wrote the section, ran the
+script once manually for the drill, and the box kept the docs but never the
+cron — 53 days without a snapshot, `backup.log` did not exist, and the only
+file in `~/.llmtuner/backups/` was the 2,641,920-byte Nov 6 artifact, whose
+alembic revision (`f2c9d8e4a715`) is three migrations behind live
+(`e5a9c3d7b481`) — i.e. the "latest backup" on the box was also a schema-
+downgrade trap. Fixed the same day: cron line installed verbatim (flock +
+log, `crontab -l | grep backup_db` confirms), fresh online snapshot taken
+(`llmtuner-app-20261229-140529.db`, 3,584,000 bytes, integrity ok), restore
+drill re-run to scratch with table/trigger/row-count/full-row-hash
+equality vs live, live DB untouched. Receipts + the new revision-check step
+live in `docs/BACKUP.md`; ARCHITECTURE.md's ops line annotated. Next check
+for Carlos or any lane run: 2026-12-30 04:00 UTC should append one
+`backup_db: ok` line to `~/.llmtuner/backups/backup.log`.
+
 ## What deliberately does NOT run here
 
 - **Training (MLX)** — Mac-only. The API preflights with 425 "training runs on the

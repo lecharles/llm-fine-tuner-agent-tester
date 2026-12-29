@@ -23,7 +23,7 @@ Tunables via env: `LLMTUNER_DB`, `LLMTUNER_BACKUP_DIR`, `LLMTUNER_BACKUP_KEEP`
 (default 14), `LLMTUNER_PY`. The script integrity-checks every snapshot
 (`PRAGMA integrity_check`) and only then rotates.
 
-## Cron (installed)
+## Cron (installed 2026-12-29 — honest history)
 
 Daily 04:00 UTC, flock-guarded like the keepalive line, logged:
 
@@ -31,13 +31,38 @@ Daily 04:00 UTC, flock-guarded like the keepalive line, logged:
 0 4 * * * /usr/bin/flock -n /tmp/llmtuner-backup.lock bash /home/hermes/llm-fine-tuner-agent-tester/scripts/backup_db.sh >> /home/hermes/.llmtuner/backups/backup.log 2>&1
 ```
 
-Verify with `crontab -l`; first scheduled result appears in `backup.log`.
+**This section lied for 53 days.** S46 (2026-11-06) wrote "Cron (installed)"
+with this exact line, but the line was NEVER placed into `crontab -l` on the
+VPS: the S123 lane run found zero backup entries in the crontab and the
+directory's only snapshot was `llmtuner-app-20261106-175833.db` — the
+November drill's manual run. `backup.log` did not exist because nothing ever
+scheduled the script. The docs-only claim survived S46's write, S69/S74 ops
+touches and S120's ops-reality rewrite because nobody re-ran `crontab -l` —
+the same class as S122's stale-build drift (a doc asserting a fact about the
+box that the box does not hold). Line installed verbatim 2026-12-29 14:06 UTC
+(06:06 PT) and confirmed in `crontab -l`; first scheduled run lands
+2026-12-30 04:00 UTC, expected receipt is one `backup_db: ok …` line appended
+to `~/.llmtuner/backups/backup.log`.
 
-## Restore drill (tested 2026-11-06 UTC)
+Verify with `crontab -l | grep backup_db` (must show the line); first
+scheduled result appears in `backup.log`.
+
+## Restore drill (tested 2026-11-06 UTC, RE-RUN 2026-12-29 S123)
+
+**Caveat that the November drill could not anticipate (S123):** the newest
+file in the dir is not automatically the right restore target. The
+2026-11-06 snapshot sits on alembic `f2c9d8e4a715` — it predates the S58
+rating, S67 FTS mirror (6 triggers + `*_fts` tables) and S75
+`chat_messages.status` migrations. Restoring it onto the live path today
+would boot the app against a schema three revisions behind. Before any real
+restore, compare the snapshot's `alembic_version` with the head in
+`backend/alembic/versions/` (currently `e5a9c3d7b481`); a behind-head
+snapshot is archive-forever, restore-never (or restore + `alembic upgrade
+head` with Carlos watching).
 
 Procedure:
 
-1. Pick the newest snapshot: `ls -1t ~/.llmtuner/backups/llmtuner-app-*.db | head -1`
+1. Pick the newest snapshot: `ls -1t ~/.llmtuner/backups/llmtuner-app-*.db | head -1` — **then check its revision** (S123): `sqlite3 <snap> 'SELECT version_num FROM alembic_version'` must equal the head in `backend/alembic/versions/`; a behind-head snapshot goes to step 3 only with an `alembic upgrade head` plan.
 2. Stop the backend (Ctrl-C the process keepalive supervises, or let the restart below do it) and restore to a **scratch copy first**: `cp <snapshot> /tmp/restore-check.db`, then `PRAGMA integrity_check` and row-count spot checks before touching the live file.
 3. Real restore: stop the :8090 backend (the restart runbook in
    `docs/PUBLIC-INSTANCE.md` names the process), `cp <snapshot>
@@ -51,6 +76,20 @@ scratch path → `PRAGMA integrity_check` = ok → row counts matched the live D
 exactly (users 4, datasets 7, qa_pairs 1052, training_runs 1, others 0,
 alembic_version 1). Rotation logic verified separately (KEEP=2, three runs →
 newest two kept). Live DB was never overwritten during the drill.
+
+Drill RE-RUN 2026-12-29 (S123), against a snapshot made minutes earlier by
+the script itself: `bash scripts/backup_db.sh` → `backup_db: ok
+/home/hermes/.llmtuner/backups/llmtuner-app-20261229-140529.db (3584000
+bytes, integrity ok, keeping newest 14)` — first real snapshot in 53 days,
+taken live (backend serving, no stop), chmod 600. Scratch restore
+(`cp` → `/tmp/restore-check-20261229.db`) then, vs the live DB:
+`PRAGMA integrity_check` = ok; `alembic_version` = `e5a9c3d7b481` = live head
+(November's snapshot fails this check — see caveat above); table inventory
+identical incl. all ten `*_fts` mirror tables; FTS trigger count 6 = 6;
+every user table row count matches (users 4, datasets 7, qa_pairs 1052,
+training_runs 1, all FTS shards equal); full-row sha256 over `users`
+(ordered by id) identical live vs snapshot — content equality, not just
+count equality. Live DB never touched; scratch file removed after.
 
 ## Security
 
