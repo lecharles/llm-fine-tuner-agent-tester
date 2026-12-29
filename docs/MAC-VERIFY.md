@@ -28,6 +28,11 @@ with the step that diverged) and the lane flips the slice to plain DONE.
 Recipe sources are the original commit bodies — commands reproduced verbatim
 where possible; `git log --grep <slice>` for full context.
 
+> **2026-12-28 (S122):** the VPS-provable halves of rows 15/16/18/19/20 are
+> burned WITH RECEIPTS below (§ VPS halves) — and the box itself needed the
+> S55 runbook: it had been serving a Dec 11 build (S113 doors 404). Mac
+> halves all still pending; no row is tickable from this alone.
+
 ## Verification board
 
 | # | Slice | What it proves | Source commit | Verified (date) |
@@ -56,6 +61,58 @@ where possible; `git log --grep <slice>` for full context.
 
 Also carry over from S45 (`2697a48`): `git tag --list 'v0.1*'` shows v0.1.0 +
 v0.1.1, and `v0.1.1` resolves to the month-close commit. Fold into #4 below.
+
+## VPS halves — burned 2026-12-28 (S122, lane VPS box, no Mac needed)
+
+Several board rows carry a "provable at :8090 without the Mac" half buried
+in their tails. Today the lane ran every one of them against the live
+instance and they FAILED FIRST — the box was serving a Dec 11 build
+(S113's fuse/serve doors and S107's prune DELETEs were not in its openapi
+at all: rows 18/20's VPS halves were literally 404). After the S122 restart
+per the `docs/PUBLIC-INSTANCE.md` runbook (openapi 52→54 paths; full record
+in that doc's restart record), all VPS halves are green with receipts:
+
+```bash
+# all run unauthenticated from the VPS against http://127.0.0.1:8090
+curl -s -o /dev/null -w '%{http_code}\n' 'http://76.13.122.86:8090/api/search?q=receipt'
+# 401   — row 15 §1 tail + row 16 step 3: search router mounted + guarded (NOT the pre-S74 404)
+curl -s -o /dev/null -w '%{http_code}\n' -X POST http://127.0.0.1:8090/api/bridge/permissions/1/fuse
+# 401   — row 20's VPS half: the fuse door is live + guarded (was 404 = stale build, since fixed)
+curl -s -o /dev/null -w '%{http_code}\n' -X POST http://127.0.0.1:8090/api/bridge/permissions/1/serve
+# 401   — row 20's serve door, same proof
+curl -s -o /dev/null -w '%{http_code}\n' -X DELETE http://127.0.0.1:8090/api/training-runs/999999
+curl -s -o /dev/null -w '%{http_code}\n' -X DELETE http://127.0.0.1:8090/api/fine-tuned-models/999999
+curl -s -o /dev/null -w '%{http_code}\n' -X DELETE http://127.0.0.1:8090/api/chat-sessions/999999
+# 401   — row 18's VPS half: all three prune doors mounted + guarded
+curl -s -o /dev/null -w '%{http_code}\n' http://127.0.0.1:8090/api/bridge/artifacts
+curl -s -o /dev/null -w '%{http_code}\n' http://127.0.0.1:8090/api/bridge/jobs
+# 401   — row 19's VPS half: the two bridge-memory readers are live
+curl -s -o /dev/null -w '%{http_code}\n' http://127.0.0.1:8090/api/auth/export
+curl -s -o /dev/null -w '%{http_code}\n' http://127.0.0.1:8090/api/training-runs/models
+# 401   — S104/S103 surfaces guarded as designed
+```
+
+Structural proofs from the live schema (`GET /openapi.json`, 200):
+version `0.2.0`, **54 paths** (was 52 on the stale build);
+`/api/bridge/permissions/{permission_id}/fuse` and `/serve` carry POST;
+`/api/training-runs/{run_id}`, `/api/fine-tuned-models/{model_id}` and
+`/api/chat-sessions/{session_id}` carry DELETE. CSP baseline re-verified
+after the restart: header on `/` and on an `/api/*` 404, absent on `/docs`;
+`/health` `{"status":"ok"}`; `/api/bridge/pair` 422 on a malformed body;
+`/welcome` + deep-link fallback 200 text/html; `/redoc` 200; frontend
+`dist/` confirmed current (built at S117, Dec 23, nothing in `frontend/src`
+newer — the served asset hashes match `dist/assets/`).
+
+What this BURNS and what it does NOT: the 401-vs-404 mounts, the openapi
+census, the CSP/router health checks, and the stale-build precondition are
+settled with dates — rows 15/16/18/19/20/21 keep their ☐ because their
+**Mac halves are untouched**: real pairing, real train/fuse/serve jobs,
+`fuse-attempts.log` contents, ledger-vs-disk truth, artifact reports and the
+`ollama list` confirms still need the Apple-Silicon session. Rows 1–14 and
+17 were already 100% Mac-side; nothing changed for them except row 20's
+"expect 401 not 404" first step is now true on the deployed box. Carlos:
+when you tick a row, its VPS half no longer needs re-checking — point your
+notes straight at the Mac steps.
 
 ---
 

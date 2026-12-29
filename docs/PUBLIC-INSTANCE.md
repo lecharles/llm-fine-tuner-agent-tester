@@ -79,7 +79,13 @@ tick landing mid-restart is a no-op, never a double-launch.
   contains. Intentional maintenance window = `stop`, do the work, then
   `check`/`start` yourself instead of waiting for the tick.
 - `stop` + `check` back-to-back IS the restart: `check` sees DOWN, relaunches,
-  sleeps 6 s, and reports. Expect `recovered` in the log within ~10 s.
+  and reports. Since S122 `check` **polls** `/health` for up to 30 s
+  (15 × 2 s, re-launching if the boot process died) and logs
+  `recovered (poll N/15)`. The old single 6 s probe false-logged
+  `STILL DOWN after restart` (2026-12-07, 12-11 — the instance was actually
+  fine) and on 2026-12-28 genuinely failed to come back (boot ~8 s, the probe
+  raced the dying predecessor's port, the relaunch lost the bind and exited;
+  only the next cron tick saved it). Expect `recovered` within ~12 s now.
 - A failed boot does not roll back anything — it leaves the box DOWN with an
   `ImportError`/traceback at the tail of the log, and each cron tick retries
   the same broken tree. Read the log, then apply the rollback below.
@@ -220,6 +226,51 @@ router live); openapi version 0.1.1; `api_agents` 9 exports; `/welcome` 200.
 This restart also landed S54's runtime swap (bcrypt 5.0.0, filelock 4.2.10,
 passlib gone from `.venv-smoke`) into the live process — the app booted clean
 with zero passlib on the path. Rollback anchor if this regresses: `fec2caa`.
+
+### Restart record (S122 — 2026-12-28 14:03–14:11 UTC / 06:03–06:11 PT)
+
+The drift detector fired again, on schedule with its own fear. Process
+`lstart` said **Fri Dec 11 06:07:42 PT**; the newest `backend/` commit was
+`3f16dcc` (S113, Dec 20) — **8 days stale / 17 days without a restart**.
+Proof it served old code, not just old uptime: live `/openapi.json` had **52
+paths with NO `/api/bridge/permissions/{id}/fuse` or `/serve`** (S113's
+doors, board row 20's VPS-half curl would have hit 404) and
+`/api/training-runs/{run_id}` + `/api/fine-tuned-models/{model_id}` had
+**no DELETE** (S107's prune, board row 18's VPS half). S114's own recipe
+even said "a 404 means stale build — restart per this runbook" — nobody
+ran it, because nobody runs the runbook unless a row forces the question.
+GA-gate inputs #18/#19/#20 were silently untickable-as-written against the
+live box up to today.
+
+Preflight: clean tree, `py_compile` ok, `import main` ok, suite green
+**382 passed**. `stop` → `check`: the OLD check exited 0 on the dying
+predecessor (it still answered `/health` inside its shutdown window) and the
+box sat DOWN — the exact failure the script is supposed to catch, caught
+live. Fixed `scripts/keepalive.sh` instead of hand-nursing the box:
+**(1)** UP-decision needs two probes 1 s apart (a dying process answers the
+first), **(2)** the restart path POLLS `/health` for up to 30 s
+(15 × 2 s) re-launching whenever no process is alive, replacing the single
+6 s probe that false-logged `STILL DOWN after restart` on 12-07 and 12-11
+(the box was fine both times — the probe was wrong), and logs
+`recovered (poll N/15)` so the log says how long boot actually took.
+Retest of the committed script, `stop` → `check` back-to-back:
+`recovered (poll 3/15)` in ~6 s, UP. Today's two DOWN lines + the 12-07 /
+12-11 false alarms are the receipts.
+
+Checklist after (all on the restarted box, exact outputs): `status` UP; CSP
+line present on `/` and on `/api/nope` (404), absent on `/docs` (0);
+`/health` `{"status":"ok"}`; `/api/status` 401; `/api/bridge/pair` 422 on
+malformed body; `/welcome` + `/datasets/42` 200 text/html (SPA fallback);
+`/redoc` 200; openapi **0.2.0 / 54 paths** (was 52) with fuse+serve POST
+present and DELETE on runs/models/sessions; unauthenticated 401 (not 404)
+on `/api/search?q=receipt`, `/api/bridge/permissions/1/fuse`, `/serve`,
+`DELETE /api/training-runs/999999`, `/api/fine-tuned-models/999999`,
+`/api/chat-sessions/999999`, `/api/bridge/artifacts`, `/api/bridge/jobs`,
+`/api/auth/export`, `/api/training-runs/models` — all ten board VPS halves
+burned at once (see `docs/MAC-VERIFY.md` §VPS halves). Frontend NOT rebuilt:
+`dist/index.html` (Dec 23 06:06 PT) is newer than every file under
+`frontend/src` and matches S117's shipped build — no drift on the UI side.
+Rollback anchor: `df83acc` (pre-S122 HEAD).
 
 ## What deliberately does NOT run here
 
