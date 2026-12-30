@@ -23,9 +23,11 @@ Tunables via env: `LLMTUNER_DB`, `LLMTUNER_BACKUP_DIR`, `LLMTUNER_BACKUP_KEEP`
 (default 14), `LLMTUNER_PY`. The script integrity-checks every snapshot
 (`PRAGMA integrity_check`) and only then rotates.
 
-## Cron (installed 2026-12-29 — honest history)
+## Cron (installed 2026-12-29 — honest history, schedule truth-synced 2026-12-30 S124)
 
-Daily 04:00 UTC, flock-guarded like the keepalive line, logged:
+Daily **04:00 box-local (America/Los_Angeles, 04:00 PT)** — i.e. `0 4 * * *`
+fires in the crontab's timezone, which on this box is PT, not UTC. Flock-
+guarded like the keepalive line, logged:
 
 ```
 0 4 * * * /usr/bin/flock -n /tmp/llmtuner-backup.lock bash /home/hermes/llm-fine-tuner-agent-tester/scripts/backup_db.sh >> /home/hermes/.llmtuner/backups/backup.log 2>&1
@@ -40,12 +42,38 @@ scheduled the script. The docs-only claim survived S46's write, S69/S74 ops
 touches and S120's ops-reality rewrite because nobody re-ran `crontab -l` —
 the same class as S122's stale-build drift (a doc asserting a fact about the
 box that the box does not hold). Line installed verbatim 2026-12-29 14:06 UTC
-(06:06 PT) and confirmed in `crontab -l`; first scheduled run lands
-2026-12-30 04:00 UTC, expected receipt is one `backup_db: ok …` line appended
-to `~/.llmtuner/backups/backup.log`.
+Line installed verbatim 2026-12-29 14:06 UTC (06:06 PT) and confirmed in `crontab -l`.
 
-Verify with `crontab -l | grep backup_db` (must show the line); first
-scheduled result appears in `backup.log`.
+**First scheduled run: PROVEN 2026-12-30 (S124) — and it exposed one more
+box fact this section had wrong.** Ubuntu's cron (`3.0pl1`, no per-entry
+`CRON_TZ` support) fires `0 4 * * *` in **crontab-local time**, and this box
+is `America/Los_Angeles`: the run landed at **04:00 PT = 12:00 UTC**, not the
+"04:00 UTC" this doc asserted. The receipt itself is the evidence —
+`backup_db.sh` stamps snapshot names with `date -u`, so the first scheduled
+file is `llmtuner-app-20261230-120002.db` (12:00 UTC = 04:00 PT), mtime
+Dec 30 04:00 local, with the expected line appended to `backup.log`:
+
+```
+backup_db: ok /home/hermes/.llmtuner/backups/llmtuner-app-20261230-120002.db (3584000 bytes, integrity ok, keeping newest 14)
+```
+
+Forensics on that snapshot (same run): `PRAGMA integrity_check` → `ok`;
+alembic `e5a9c3d7b481` == live head — the Nov-6 downgrade trap S123 named
+is gone, this IS a restore-current schema; all 9 tables' row counts match
+live exactly (users 4, datasets 7, qa_pairs 1052, training_runs 1,
+fine_tuned_models 0, chat_sessions 0, chat_messages 0, bridge_permissions 0,
+device_artifacts 0).
+
+The schedule was **left at 04:00 PT on purpose**: that is the genuinely
+quiet hour on a PT-clocked box, the operator lives on PT time, and pinning
+"true 04:00 UTC" instead would make the local firing wobble ±1 h with DST.
+The receipts are already UTC-stamped by the script, which is where UTC
+actually matters. Lesson recorded with the drift class: **a cron line
+written next to a "UTC" label only runs at UTC if the box's timezone is
+UTC — check `readlink /etc/localtime` before ever claiming an hour.**
+
+Verify with `crontab -l | grep backup_db` (must show the line) and
+`tail ~/.llmtuner/backups/backup.log` (one ok line per day, appended).
 
 ## Restore drill (tested 2026-11-06 UTC, RE-RUN 2026-12-29 S123)
 

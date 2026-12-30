@@ -178,9 +178,11 @@ before React mounts and mirrored to a cookie so the branded docs match.
   post-restart checklist and the drift detector in `docs/PUBLIC-INSTANCE.md`
   (S55).
 - `scripts/backup_db.sh`: online SQLite backup API + integrity check +
-  14-snapshot rotation, daily 04:00 UTC (S46; restore drill proven — and the
-  cron line re-proven actually installed on 2026-12-29 after S123 found it
-  missing for 53 days; receipts in `docs/BACKUP.md`).
+  14-snapshot rotation, daily 04:00 **box-local (PT)** — crontab fires in the
+  box's timezone; snapshot filenames are UTC-stamped by the script
+  (S46; restore drill proven — cron line re-proven actually installed
+  2026-12-29 after S123 found it missing for 53 days, and first scheduled
+  run proven 2026-12-30; receipts in `docs/BACKUP.md`).
 - TLS: `scripts/tls_selfsigned.sh` / `tls_certbot.sh`, Caddy-vs-nginx
   decision recorded in `docs/EDGE-TLS.md` (S47) — edge TLS is planned,
   today's :8090 is plain HTTP on the VPS.

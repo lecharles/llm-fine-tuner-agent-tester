@@ -287,9 +287,12 @@ log, `crontab -l | grep backup_db` confirms), fresh online snapshot taken
 (`llmtuner-app-20261229-140529.db`, 3,584,000 bytes, integrity ok), restore
 drill re-run to scratch with table/trigger/row-count/full-row-hash
 equality vs live, live DB untouched. Receipts + the new revision-check step
-live in `docs/BACKUP.md`; ARCHITECTURE.md's ops line annotated. Next check
-for Carlos or any lane run: 2026-12-30 04:00 UTC should append one
-`backup_db: ok` line to `~/.llmtuner/backups/backup.log`.
+live in `docs/BACKUP.md`; ARCHITECTURE.md's ops line annotated. First-check
+follow-through (S124, 2026-12-30): the run landed and `backup.log` has its
+one `backup_db: ok` line — but the hour was **04:00 PT (= 12:00 UTC), not
+"04:00 UTC" as written**: this box's crontab fires in `America/Los_Angeles`,
+so every "UTC"-labeled hour on it deserves a TZ cross-check (see BACKUP.md's
+receipts + lesson).
 
 ## What deliberately does NOT run here
 
