@@ -16,9 +16,11 @@ carry the deep story:
 
 ## [Unreleased] — on the road to v0.2.0 GA (since 2026-12-01)
 
-Twenty-three slices shipped after the `v0.2.0-rc` tag (S96–S118, self-drafted
-while the December calendar awaits GO). The suite grew 272 → 382 tests;
-`tsc --noEmit` and `vite build` stayed clean at every commit.
+Twenty-nine slices shipped after the `v0.2.0-rc` tag (S96–S124, self-drafted
+while the December calendar awaits GO). The suite grew 272 → 382 tests and
+held at 382 through the whole S119–S124 docs-and-ops arc (no code tests
+needed adding — that was the point of those slices); `tsc --noEmit` and
+`vite build` stayed clean at every frontend-touching commit.
 
 ### Added
 
@@ -81,6 +83,11 @@ while the December calendar awaits GO). The suite grew 272 → 382 tests;
   clipped streams, one-generation rotation); failed fuse jobs now carry the real
   `mlx` reason from `fuse.log` and show it in the web card — the evidence half
   of issue #46 (S115).
+- **A canonical changelog** — this file: the whole v0.1 → v0.2 story in one
+  user-readable history (Keep a Changelog 1.1.0 + SemVer, newest-first, every
+  entry citing its S## so the ledgers stay the ground truth it summarizes),
+  built from a `git tag`-range audit that proved no other change record existed
+  (S119; its own catch-up rides S125).
 
 ### Changed
 
@@ -92,13 +99,50 @@ while the December calendar awaits GO). The suite grew 272 → 382 tests;
   trail, and only-honest limits (S117).
 - `README.md` rewritten for v0.2: the front window finally matches the house —
   bridge, catalog, search/⌘K, guides, export/erase, prune, ops story (S118).
+- `docs/ERD.md` + `docs/ARCHITECTURE.md` rebuilt to describe the app that
+  exists: all 9 tables with their real columns and the 12-revision alembic
+  timeline, the Phase 6 pair (`bridge_permissions` / `device_artifacts`), the
+  FTS5 search mirror, and the September "PostgreSQL" claim retired to the
+  SQLite truth the app actually ships (S120).
+- `docs/ROADMAP.md` state sync — the plan the GA narrative gets written FROM:
+  Phase 5 now 7/8 and Phase 6 4/6 with every flip citing its S##, the falsified
+  "[x] PostgreSQL wired" line corrected, and the September demo-prep list
+  marked historical (S121).
+- `docs/USER_STORIES.md` reconciled — five September-stale flips (#15 GGUF
+  export, #16 model delete, #19 past sessions, #22 model families, #23 in-app
+  guides; Done column 18 ✓ → 23 ✓, #24 deliberately still open) — and the
+  nightly-backup label truth-synced across `BACKUP.md` / `PUBLIC-INSTANCE.md`
+  / `ARCHITECTURE.md`: this box is `America/Los_Angeles`, so `0 4 * * *`
+  fires **04:00 PT = 12:00 UTC**, decoded straight from the scheduled
+  snapshots' own UTC-stamped filenames; schedule kept on purpose (S124).
 
 ### Fixed
 
-- Two interrupted train runs (12-13 and 12-16) were taken over, verified, and
-  closed before commit: S107's missing `ConfirmDialog` render + prune CSS, and
-  S110's zero test coverage (14 new artifact-scan tests) — both noted "taken
-  over" in the ledger.
+- Five interrupted train runs (12-10, 12-13, 12-16, 12-19, 12-28) were taken
+  over — found uncommitted in the working tree, finished, verified, and closed
+  before commit: S104, S107 (missing `ConfirmDialog` render + prune CSS), S110
+  (zero test coverage → 14 new artifact-scan tests), S113, and S122 — each
+  noted "taken over" in the ledger (the earlier "two" census in this file
+  predated the S113/S122 takeovers and missed S104; corrected by S125).
+- The `scripts/keepalive.sh check` false-alarm class: its single 6 s probe
+  false-logged `STILL DOWN` on slow boots (12-07, 12-11) and, on 12-28, exited
+  0 while the box sat DOWN — the probe had answered 200 from the dying
+  predecessor. The UP decision now requires two `/health` probes 1 s apart and
+  the restart path polls 15 × 2 s, re-launching whenever no pid matches, so a
+  boot that loses the port bind-race retries inside the same cron tick (S122).
+- The same run closed an 8-day deploy gap the drift detector caught: `:8090`
+  had been serving a stale Dec 11 build since S113 merged — the board's own
+  fuse/serve preconditions were 404-not-404 on the live box — restarted per the
+  S55 runbook, openapi re-proven at 54 paths / 0.2.0 with the doors present
+  (S122).
+- The nightly backup that never ran: `docs/BACKUP.md` claimed "Cron
+  (installed)" for 53 days while the crontab held zero backup entries — the
+  doc's own line installed verbatim, and the only snapshot on disk sat three
+  alembic revisions behind live (a restore-as-written would have been a
+  schema-downgrade trap). Restore drill re-run with receipts (integrity ok,
+  alembic == live head, every table count + full-row sha256 match); scheduled
+  snapshots have landed nightly since 12-30, `backup.log` printing one
+  `backup_db: ok` line a day (S123, proven on the wire S124).
 
 ## [0.2.0-rc] — 2026-12-01
 
