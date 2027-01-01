@@ -7,8 +7,10 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 the project adheres to [Semantic Versioning](https://semver.org/). Development
 happens in slices (`S##`) burned on the commit train — the full record lives in
 [`docs/COMMIT-TRAIN.md`](docs/COMMIT-TRAIN.md) (Sept–Oct),
-[`docs/COMMIT-TRAIN-NOVEMBER.md`](docs/COMMIT-TRAIN-NOVEMBER.md), and
-[`docs/COMMIT-TRAIN-DECEMBER.md`](docs/COMMIT-TRAIN-DECEMBER.md). Release notes
+[`docs/COMMIT-TRAIN-NOVEMBER.md`](docs/COMMIT-TRAIN-NOVEMBER.md),
+[`docs/COMMIT-TRAIN-DECEMBER.md`](docs/COMMIT-TRAIN-DECEMBER.md), and
+(from 2027) [`docs/COMMIT-TRAIN-JANUARY.md`](docs/COMMIT-TRAIN-JANUARY.md).
+Release notes
 carry the deep story:
 [v0.1.0](docs/RELEASE-v0.1.0.md) ·
 [v0.1.1](docs/RELEASE-v0.1.1.md) ·
@@ -16,11 +18,12 @@ carry the deep story:
 
 ## [Unreleased] — on the road to v0.2.0 GA (since 2026-12-01)
 
-Twenty-nine slices shipped after the `v0.2.0-rc` tag (S96–S124, self-drafted
-while the December calendar awaits GO). The suite grew 272 → 382 tests and
-held at 382 through the whole S119–S124 docs-and-ops arc (no code tests
-needed adding — that was the point of those slices); `tsc --noEmit` and
-`vite build` stayed clean at every frontend-touching commit.
+Thirty-one slices shipped after the `v0.2.0-rc` tag (S96–S126, self-drafted
+while the December and January calendars await GO). The suite grew 272 → 382
+tests and held at 382 through the whole S119–S126 docs-and-ops arc (no code
+tests needed adding — that was the point of those slices; re-verified
+2027-01-01); `tsc --noEmit` and `vite build` stayed clean at every
+frontend-touching commit.
 
 ### Added
 
@@ -115,6 +118,13 @@ needed adding — that was the point of those slices); `tsc --noEmit` and
   / `ARCHITECTURE.md`: this box is `America/Los_Angeles`, so `0 4 * * *`
   fires **04:00 PT = 12:00 UTC**, decoded straight from the scheduled
   snapshots' own UTC-stamped filenames; schedule kept on purpose (S124).
+- The record keeps its own ledger: `CHANGELOG.md` synced to year-end (S125 —
+  the slice census caught up to S124 and the takeover count corrected from
+  two to five), and the train opened its 2027 calendar (S126 —
+  `docs/COMMIT-TRAIN-JANUARY.md`, DRAFT rows awaiting GO with the December
+  backlog carried in, plus the 2026 annual roll-up: 253 commits since the
+  Jun 29 first push, 105 slices burned, 46 → 382 tests, three consecutive
+  scheduled backups and a green drift-detector check on New Year's morning).
 
 ### Fixed
 

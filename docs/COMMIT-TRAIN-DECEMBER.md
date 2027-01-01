@@ -84,3 +84,14 @@ depth while the board waits.
 3. Exhausted calendar → self-draft from ROADMAP + MAC-VERIFY debt (rule 3 keeps the streak, never scope-creeps).
 4. Verify before commit: `backend/.venv-smoke/bin/python -m pytest tests -q` all green; frontend gate `tsc --noEmit` + `npm run build` whenever `frontend/` is touched.
 5. Every new router gets at least one assertion against the REAL `main.app` (S74 lesson — fixture-mounted tests hide mount bugs).
+
+## Month closed — 2027-01-01 (S126, New-year opening)
+
+Thirty slices burned in December (S96–S125, **every one self-drafted per rule
+3** — the calendar never received GO; S76–S95 stayed DRAFT and unbuilt, S63
+precedent). The suite closed 2026 at **382 passed** and held there through the
+whole S119–S125 docs-and-ops arc. No December month-close row shipped (S95's
+remit awaits GO), so the close is recorded here in one line and the lane
+continues in **`docs/COMMIT-TRAIN-JANUARY.md`** — opened 2027-01-01 by S126
+with the 2026 annual roll-up and New-year box receipts (three consecutive
+scheduled backups on the wire; drift detector green; openapi 0.2.0 / 54 paths).
