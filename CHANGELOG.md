@@ -18,12 +18,12 @@ carry the deep story:
 
 ## [Unreleased] — on the road to v0.2.0 GA (since 2026-12-01)
 
-Thirty-one slices shipped after the `v0.2.0-rc` tag (S96–S126, self-drafted
-while the December and January calendars await GO). The suite grew 272 → 382
-tests and held at 382 through the whole S119–S126 docs-and-ops arc (no code
-tests needed adding — that was the point of those slices; re-verified
-2027-01-01); `tsc --noEmit` and `vite build` stayed clean at every
-frontend-touching commit.
+Thirty-two slices shipped after the `v0.2.0-rc` tag (S96–S126 plus S135,
+self-drafted while the December and January calendars await GO). The suite grew
+272 → 382 tests and held at 382 through the whole S119–S126 + S135
+docs-and-ops arc (no code tests needed adding — that was the point of those
+slices; re-verified 2027-01-02); `tsc --noEmit` and `vite build` stayed clean
+at every frontend-touching commit.
 
 ### Added
 
@@ -125,6 +125,14 @@ frontend-touching commit.
   backlog carried in, plus the 2026 annual roll-up: 253 commits since the
   Jun 29 first push, 105 slices burned, 46 → 382 tests, three consecutive
   scheduled backups and a green drift-detector check on New Year's morning).
+- `docs/GITHUB-ISSUES.md` re-reconciled for the first time since S57 (S135):
+  #38 RESOLVED (/guides shipped at S102), #33 now cites both explainer phases
+  (S96 Ask AI + S112 in History), #37's "Swagger theming not started" retired
+  (S100/S101), #16 moved to honest PARTIAL so the Mac-screenshot half is never
+  pre-claimed, the test census caught up (176 → 382), and upstream state
+  live-verified 2027-01-02 — still exactly four issues closed, so the
+  flip-pending bookkeeping (now 23 issues, re-cut +38 −16) is reissued for
+  Carlos rather than silently grown.
 
 ### Fixed
 
